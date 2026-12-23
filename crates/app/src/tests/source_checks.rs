@@ -1236,15 +1236,12 @@ const SHARED_STATE: &[(&str, &str)] = &[
         "the UI thread's handle for the stall log's CPU reading; set once, never drawn",
     ),
     (
-        "platform/windows/folder_com.rs LAST_CALL_MS",
         "COM server idle timer; never drawn",
     ),
     (
-        "platform/windows/folder_com.rs QUEUE",
         "COM server worker's queue; never drawn",
     ),
     (
-        "platform/windows/folder_com.rs START",
         "COM server start time; never drawn",
     ),
     (

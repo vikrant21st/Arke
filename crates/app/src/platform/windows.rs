@@ -688,7 +688,6 @@ pub(crate) fn run_helper(args: &[String]) -> Option<std::process::ExitCode> {
             picker::run();
             Some(std::process::ExitCode::SUCCESS)
         }
-        Some(folder_com::CHECK_ARG) => Some(folder_com::check_cli()),
         _ => None,
     }
 }
