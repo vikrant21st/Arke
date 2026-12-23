@@ -207,7 +207,6 @@ fn code_stays_in_its_layer() {
     // error, and tests of the Windows code.
     const WINDOWS_ONLY: &[&str] = &[
         "app/legacy_tools.rs",
-        "app/uninstall.rs",
         "app/shell.rs",
         "app/tests/live_preview_save.rs",
         "app/tests/live_recycle.rs",
@@ -1792,7 +1791,6 @@ const NOT_DRAWN: &[(&str, &str)] = &[
          not from this",
     ),
     (
-        "platform/windows/folder_handler.rs Wishes",
         "where the folder handler's thread takes a moved exe and the give-back on quit; never \
          drawn",
     ),
@@ -2109,7 +2107,6 @@ const MOVE_LATER_AT_MOST: usize = 0;
 /// can't use the window instead.
 const TEST_HOOKS: &[(&str, &str)] = &[
     (
-        "app/platform/windows/machine_class.rs set_for_test",
         SETS_UP,
     ),
     ("app/explorer/elevate.rs run_elevated_for_test", INSIDE),

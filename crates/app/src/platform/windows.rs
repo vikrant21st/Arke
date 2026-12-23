@@ -2,11 +2,7 @@
 //! and the Windows code that needs the app. The rest of the Windows code is arke-platform's
 //! `windows` module, re-exported here so the app names it as before.
 
-pub(crate) mod exe_follow;
-pub(crate) mod folder_com;
 pub(crate) mod folder_continue;
-pub(crate) mod folder_handler;
-pub(crate) mod machine_class;
 pub(crate) mod pipe;
 pub(crate) mod placeholders;
 mod remote_clip;
@@ -684,9 +680,6 @@ fn bytes_under(dir: &Path) -> u64 {
 /// class for programs running as administrator (`machine_class.rs`). `None` for any other command
 /// line.
 pub(crate) fn run_helper(args: &[String]) -> Option<std::process::ExitCode> {
-    if let Some(code) = machine_class::run_cli(args) {
-        return Some(code);
-    }
     if let Some(code) = folder_continue::run_cli(args) {
         return Some(code);
     }

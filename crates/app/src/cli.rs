@@ -33,7 +33,6 @@ pub(crate) struct Args {
     /// Open a page instead of a folder (`--home`, or the folder handler got Home / the Recycle Bin)
     pub(crate) page: Option<Page>,
     /// Undo the folder handler registration, then exit
-    pub(crate) restore_explorer: bool,
     /// A window of its own, not a tab in the window used last (`--new-window`)
     pub(crate) new_window: bool,
     /// Search the whole computer for this text in the window that opens (`--search <text>`)
@@ -94,7 +93,6 @@ fn parse_args_from(mut it: impl Iterator<Item = std::ffi::OsString>) -> Args {
         quit: false,
         background: false,
         page: None,
-        restore_explorer: false,
         new_window: false,
         search: None,
         embedding: false,
@@ -119,7 +117,6 @@ fn parse_args_from(mut it: impl Iterator<Item = std::ffi::OsString>) -> Args {
             // Win+E starts like Arke itself, last tabs included (#73). The name stays: it is in the
             // registry.
             Some("--home") => {}
-            Some("--restore-explorer") => args.restore_explorer = true,
             Some(NEW_WINDOW_ARG) => args.new_window = true,
             // Text to search for; a missing or empty one is ignored.
             Some("--search") => {
@@ -297,9 +294,7 @@ mod arg_tests {
     #[test]
     fn home_and_restore_flags_are_not_paths() {
         let args = parse(&["--home"]);
-        assert!(args.page.is_none() && args.path.is_none() && !args.restore_explorer);
-        let args = parse(&["--restore-explorer"]);
-        assert!(args.restore_explorer && args.path.is_none() && args.page.is_none());
+        assert!(args.page.is_none() && args.path.is_none());
     }
 
     #[test]

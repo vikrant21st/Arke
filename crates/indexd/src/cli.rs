@@ -77,19 +77,9 @@ pub fn run(args: Vec<String>, prefix: Option<&'static str>) -> ExitCode {
                 Err(err) => fail(&format!("not started by the service manager: {err}")),
             }
         }
-        "install" => {
-            let Some(user) = values(&args, "--user").first().copied() else {
-                return fail("install needs --user <SID>");
-            };
-            match install::install(user) {
-                Ok(()) => ExitCode::SUCCESS,
-                Err(err) => fail(&format!("install failed: {err}")),
-            }
-        }
-        "uninstall" => match install::uninstall() {
-            Ok(()) => ExitCode::SUCCESS,
-            Err(err) => fail(&format!("uninstall failed: {err}")),
-        },
+        "install" | "uninstall" => fail(
+            "the index service cannot be installed or removed in portable mode",
+        ),
         "console" => {
             env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info"))
                 .init();

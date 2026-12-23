@@ -231,11 +231,11 @@ pub(crate) struct SettingsPanel {
     column_moves: sorting::ColumnMoves,
     /// "Remove Arke from this PC" confirmation, when open.
     #[cfg(windows)]
-    pub(super) uninstall: Option<super::uninstall_page::UninstallAsk>,
+    pub(super) uninstall: Option<()>,
     /// The confirmation, cancelled and fading out.
     #[cfg(windows)]
     pub(super) uninstall_closing:
-        Option<crate::motion::Leaving<super::uninstall_page::UninstallAsk>>,
+        Option<crate::motion::Leaving<()>>,
     /// Whether Windows sends the taskbar's File Explorer icon straight to File Explorer, read once
     /// when the page opens (#1281); Integration says so under "Open folders in Arke".
     pub(super) direct_launch: bool,

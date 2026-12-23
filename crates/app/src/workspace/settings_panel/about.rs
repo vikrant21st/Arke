@@ -137,16 +137,8 @@ pub(super) fn report(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElemen
 
 /// "Remove Arke from this PC", only drawn on Windows and in a copy that isn't portable
 /// (`registry.rs`).
-pub(super) fn uninstall(_: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement {
-    #[cfg(windows)]
-    {
-        super::super::uninstall_page::uninstall_card(cx)
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = cx;
-        div().into_any_element()
-    }
+pub(super) fn uninstall(_: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    div().into_any_element()
 }
 
 /// About header: the app mark, the name and the version. The only place the version is shown.

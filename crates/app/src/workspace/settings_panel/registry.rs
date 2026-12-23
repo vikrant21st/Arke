@@ -523,15 +523,6 @@ pub(super) static ROWS: &[Row] = &[
         &s.language
     ))),
     Row::new(
-        (P::General, G::Startup, 10),
-        "autostart",
-        startup::AUTOSTART_TITLE,
-        startup::autostart,
-    )
-    .when(|_| !crate::paths::is_portable())
-    .windows()
-    .holds(on_off!(autostart)),
-    Row::new(
         (P::General, G::Startup, 20),
         "tray-icon",
         "settings.tray",
@@ -1322,35 +1313,6 @@ pub(super) static ROWS: &[Row] = &[
     .holds(Holds::UserData),
     // Integration.
     Row::new(
-        (P::Integration, G::WindowsShell, 10),
-        "takeover",
-        "settings.takeover",
-        startup::takeover,
-    )
-    .when(|_| !crate::paths::is_portable())
-    .words(&["file explorer", "default"])
-    .windows()
-    .holds(on_off!(open_folders_in_arke)),
-    Row::new(
-        (P::Integration, G::WindowsShell, 20),
-        "win-e",
-        "settings.win_e",
-        startup::win_e,
-    )
-    .sub()
-    .windows()
-    .when(|_| cfg!(windows) && !crate::paths::is_portable())
-    .holds(on_off!(win_e_opens_arke)),
-    Row::new(
-        (P::Integration, G::WindowsShell, 30),
-        "start-menu",
-        startup::START_MENU_TITLE,
-        startup::start_menu,
-    )
-    .when(|_| !crate::paths::is_portable())
-    .windows()
-    .holds(on_off!(start_menu)),
-    Row::new(
         (P::Integration, G::Programs, 10),
         "external-preview",
         "settings.external_preview",
@@ -1433,13 +1395,6 @@ pub(super) static ROWS: &[Row] = &[
         "settings.settings_file",
         about::settings_file,
     ),
-    Row::new(
-        (P::About, G::AboutAdvanced, 30),
-        "uninstall",
-        "uninstall.title",
-        about::uninstall,
-    )
-    .when(|_| cfg!(windows) && !crate::paths::is_portable()),
 ];
 
 thread_local! {

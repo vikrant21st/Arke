@@ -68,7 +68,6 @@ mod title_bar;
 mod tooltips;
 // The uninstaller is Windows-only (`crate::uninstall`).
 #[cfg(windows)]
-mod uninstall_page;
 pub(crate) mod update_page;
 mod welcome;
 pub(crate) mod whats_new_page;
@@ -138,7 +137,6 @@ pub(crate) fn bind_keys(cx: &mut App) {
     crate::components::dialog::bind_keys(cx);
     settings_panel::bind_keys(cx);
     #[cfg(windows)]
-    uninstall_page::bind_keys(cx);
     crate::net_dialog::bind_keys(cx);
     crate::archive_password::bind_keys(cx);
     crate::recycle_bin::bind_keys(cx);

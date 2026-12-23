@@ -17,9 +17,6 @@
 //!   arke --home                 what Win+E runs while "Open folders in Arke" is on: opens a window
 //!                               like starting Arke (Settings › "New windows open to")
 //!   arke --search <text>        a new window searching the whole computer for <text>
-//!   arke --restore-explorer     undo the folder handler registration and turn the setting off
-//!   arke --uninstall [--keep-settings] [--quiet] [--dry-run]
-//!                               remove Arke from this PC (see `uninstall.rs`)
 //!   arke --shell-host           (internal) hidden context menu process, see `shell_host.rs`
 //!   arke --thumb-host           (internal) hidden video thumbnail process, see `thumb_host.rs`
 //!   arke --video-host           (internal) hidden process playing Quick Look's videos, see `video_host.rs`
@@ -164,7 +161,6 @@ mod touch_hold;
 mod tray;
 mod ui_stall;
 #[cfg(windows)]
-mod uninstall;
 mod update;
 mod update_quiet;
 mod update_route;
@@ -203,9 +199,8 @@ use crate::child_hosts::{
 use crate::cli::{Args, BenchArg, edit_label, parse_args, text_args};
 use crate::explorer::Services;
 use crate::follow_settings::{
-    follow_autostart_setting, follow_drive_removals, follow_jump_list, follow_language_setting,
-    follow_menu_learning, follow_pin_identity, follow_start_menu_setting, follow_takeover_setting,
-    follow_update_route, follow_win_e_hook, start_type_names,
+    follow_drive_removals, follow_jump_list, follow_language_setting, follow_menu_learning,
+    follow_update_route, start_type_names,
 };
 use crate::instance::{OpenRequest, Page, Request};
 use crate::open_request::{
@@ -242,10 +237,6 @@ pub fn run() -> std::process::ExitCode {
     }
     // Before app_main: no log file (it would hold %LOCALAPPDATA%\Arke open), residency or window.
     #[cfg(windows)]
-    if args.get(1).map(String::as_str) == Some(uninstall::ARG) {
-        rust_i18n::set_locale(&platform::sys::ui_locale());
-        return uninstall::run_cli(&args[2..]);
-    }
     #[cfg(windows)]
     if args.get(1).map(String::as_str) == Some(check_listing::ARG) {
         return check_listing::run(std::env::args_os().skip(2));
@@ -316,13 +307,6 @@ pub fn run() -> std::process::ExitCode {
         }
     }
     // Nothing else starts: no log file, tray, window or resident process.
-    if args.restore_explorer {
-        return if platform::takeover::restore_cli() {
-            std::process::ExitCode::SUCCESS
-        } else {
-            std::process::ExitCode::FAILURE
-        };
-    }
     // Before anything in app_main: no log file, residency handoff, tray or window.
     if args.bench == Some(BenchArg::Index) {
         return bench_index::run(args.bench_out.as_deref());
@@ -416,7 +400,7 @@ fn app_main(mut args: Args) {
     if platform::sys::too_old_for_windows() {
         log::error!("this Windows is too old for Arke's windows");
         if !args.background && !args.embedding {
-            uninstall::message_box(&rust_i18n::t!("start.too_old"), false, true);
+            eprintln!("{}" , rust_i18n::t!("start.too_old"));
         }
         crashlog::flush(Duration::from_millis(200));
         return;
@@ -530,9 +514,6 @@ fn app_main(mut args: Args) {
         .filter(|_| !background && bench.is_none())
         .and_then(explorer::ahead::ColdStart::begin);
     // The folder verbs may call the resident Arke over COM (#340).
-    if resident && bench.is_none() && platform::takeover::registration_allowed() {
-        let _ = platform::takeover::serve();
-    }
     log::info!(
         "{}",
         if resident {
@@ -635,9 +616,6 @@ fn app_main(mut args: Args) {
         }
         if resident && bench.is_none() {
             install_tray(cx, &services, &store);
-            follow_autostart_setting(&store, &services, cx);
-            follow_takeover_setting(&store, &services, cx);
-            follow_win_e_hook(&store, &services, cx);
         }
         // The key that brings Arke forward from any program (#293); none is set by default.
         if bench.is_none() {
@@ -652,13 +630,10 @@ fn app_main(mut args: Args) {
         // The shell registration follows the setting in every process that is running, resident
         // or not; only the resident Arke decides whether the folder verbs call it.
         if bench.is_none() {
-            platform::takeover::follow_registration(&store, resident, cx);
         }
         if bench.is_none() {
             follow_jump_list(&store, cx);
             follow_menu_learning(&store, cx);
-            follow_start_menu_setting(&store, &services, cx);
-            follow_pin_identity(&store, &services, cx);
         }
         // Global search: index only when enabled; not during benchmarks.
         if bench.is_none() {
@@ -687,7 +662,6 @@ fn app_main(mut args: Args) {
             update_quiet::mark_resident(resident, background);
             cx.on_app_quit(|cx| {
                 // Before the update goes in, which uses up why Arke quits.
-                platform::takeover::give_back_on_quit(update_quiet::quit_reason(), cx);
                 update_quiet::on_quit(cx);
                 platform::sys::before_quit();
                 // The process ends right after: the last lines (why it quit) go in the file first.
