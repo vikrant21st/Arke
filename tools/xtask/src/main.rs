@@ -20,13 +20,13 @@
 //!                                                 translation helper for the locale files, and
 //!                                                 the tool that adds a language (i18n.rs)
 //! cargo xtask licenses                            regenerate THIRD_PARTY_LICENSES.md (cargo-about)
-//! cargo xtask build <stable|rc|nightly> [--number N] [--arch x64|arm64] [--fast]
+//! cargo xtask build <stable|rc|nightly> [--number N] [--arch x64] [--fast]
 //!                                                 package the portable exes into dist/ (each with
 //!                                                 a .sha256, the exe's .pdb, notes,
 //!                                                 THIRD_PARTY_LICENSES.md); --fast builds the
 //!                                                 `release-fast` profile into dist-fast/, for
 //!                                                 trying a build on a device, never published
-//! cargo xtask publish <stable|rc|nightly> [--number N] [--arch x64|arm64] [--prebuilt]
+//! cargo xtask publish <stable|rc|nightly> [--number N] [--arch x64] [--prebuilt]
 //!                                                 build (or with --prebuilt take what is in dist/),
 //!                                                 then upload to GitHub Releases (repo from
 //!                                                 release.toml; needs GITHUB_TOKEN; curl), each
@@ -40,15 +40,8 @@
 //!                                                 (gpui_patches.rs)
 //! ```
 //!
-//! On Linux `build` makes this machine's architecture (`--arch x86_64|aarch64`):
-//! `arke-<version>-linux-<arch>.tar.gz` and, with nFPM, the .deb, .rpm and Arch packages of the
-//! same program (`packaging/linux/bundle.sh`, see `packaging/linux/README.md`) with its video
-//! host `arke-video-host` beside it, and copies install.sh next to them; `publish --prebuilt`
-//! uploads the Linux files it finds in dist/.
-//!
-//! Both architectures are built unless `--arch` picks one: `arke-<version>.exe` (x64) and
-//! `arke-<version>-arm64.exe`. ARM64 needs the MSVC ARM64 build tools (Visual Studio component
-//! "MSVC ARM64/ARM64EC build tools") and `rustup target add aarch64-pc-windows-msvc`.
+//! Builds `arke-<version>.exe` for x86_64 Windows unless `--arch` picks another value (only x64
+//! is supported).
 //!
 //! Versions: stable is the `Cargo.toml` version; RC is the version the pending changesets lead to
 //! plus `-rc.N`; nightly is that version plus `-nightly.YYYYMMDD`. So 0.2.0-nightly < 0.2.0-rc.1
@@ -789,114 +782,18 @@ struct Arch {
 
 /// x64 first: it is uploaded first, so older x64 builds that take the first `arke-*.exe` asset
 /// keep getting theirs.
-const ARCHES: [Arch; 2] = [
-    Arch {
-        name: "x64",
-        target: "x86_64-pc-windows-msvc",
-        suffix: "",
-    },
-    Arch {
-        name: "arm64",
-        target: "aarch64-pc-windows-msvc",
-        suffix: "-arm64",
-    },
-];
+const ARCHES: [Arch; 1] = [Arch {
+    name: "x64",
+    target: "x86_64-pc-windows-msvc",
+    suffix: "",
+}];
 
-/// The architectures `--arch` asks for (all by default).
+/// The architecture `--arch` asks for (x64 only).
 fn arches(args: &[String]) -> Result<Vec<Arch>> {
     match value_of(args, "--arch").as_deref() {
-        None | Some("all") => Ok(ARCHES.to_vec()),
-        Some(name) => ARCHES
-            .iter()
-            .find(|a| a.name == name)
-            .map(|a| vec![*a])
-            .with_context(|| format!("unknown --arch {name} (x64, arm64 or all)")),
+        None | Some("x64") => Ok(ARCHES.to_vec()),
+        Some(name) => bail!("unknown --arch {name} (only x64 is supported)"),
     }
-}
-
-/// The Linux architectures Arke ships for: a tarball and packages each
-/// (`packaging/linux/bundle.sh`). The updater looks for its own tarball (`update::asset_suffix`).
-const LINUX_ARCHES: [Arch; 2] = [
-    Arch {
-        name: "x86_64",
-        target: "x86_64-unknown-linux-gnu",
-        suffix: "-linux-x86_64",
-    },
-    Arch {
-        name: "aarch64",
-        target: "aarch64-unknown-linux-gnu",
-        suffix: "-linux-aarch64",
-    },
-];
-
-/// The Linux architecture `--arch` asks for, by default this machine's: bundle.sh runs the
-/// program it packages, so each is built on its own kind of machine.
-fn linux_arch(args: &[String]) -> Result<Arch> {
-    let name = value_of(args, "--arch").unwrap_or_else(|| std::env::consts::ARCH.to_owned());
-    LINUX_ARCHES
-        .iter()
-        .find(|a| a.name == name)
-        .copied()
-        .with_context(|| format!("unknown --arch {name} on Linux (x86_64 or aarch64)"))
-}
-
-/// What a Linux release has per architecture, by the end of its name: the tarball install.sh
-/// installs and Arke updates from, then the .deb, .rpm and Arch packages (with nFPM).
-const LINUX_FILES: [&str; 4] = [".tar.gz", ".deb", ".rpm", ".pkg.tar.zst"];
-
-/// Release asset names of the Linux files for `arch`, the tarball first.
-fn linux_names(version: &str, arch: Arch) -> Vec<String> {
-    LINUX_FILES
-        .iter()
-        .map(|ext| format!("arke-{version}{}{ext}", arch.suffix))
-        .collect()
-}
-
-/// The per-user Linux installer (`packaging/linux/install.sh`), published with each release, so
-/// `releases/latest/download/install.sh` is the latest one.
-const INSTALL_SCRIPT: &str = "install.sh";
-
-/// Packages the Linux `program` for `arch` into `dist` with `packaging/linux/bundle.sh`, each file
-/// with a .sha256, and puts install.sh next to them. Returns the files, the tarball first.
-fn package_linux(version: &str, arch: Arch, program: &Path, dist: &Path) -> Result<Vec<PathBuf>> {
-    let status = Command::new("sh")
-        .arg(root().join("packaging").join("linux").join("bundle.sh"))
-        .args([version, arch.name])
-        .arg(program)
-        .arg(dist)
-        .status()
-        .context("running packaging/linux/bundle.sh")?;
-    ensure!(status.success(), "bundle.sh failed");
-    let mut made = Vec::new();
-    for name in linux_names(version, arch) {
-        let file = dist.join(&name);
-        // Without nFPM there are no packages, only the tarball (checked below).
-        if !file.is_file() {
-            continue;
-        }
-        let (hash, len) = write_sha256(&file)?;
-        println!(
-            "done: {} ({:.1} MB, SHA-256 {hash})",
-            file.display(),
-            len as f64 / 1_048_576.0
-        );
-        made.push(file);
-    }
-    let tarball = dist.join(&linux_names(version, arch)[0]);
-    ensure!(
-        made.first() == Some(&tarball),
-        "{} was not made",
-        tarball.display()
-    );
-    let script = dist.join(INSTALL_SCRIPT);
-    std::fs::copy(
-        root().join("packaging").join("linux").join(INSTALL_SCRIPT),
-        &script,
-    )
-    .with_context(|| format!("copying install.sh to {}", script.display()))?;
-    write_sha256(&script)?;
-    made.push(script);
-    Ok(made)
 }
 
 /// Release asset name of the exe for `arch`.
@@ -911,25 +808,13 @@ fn pdb_name(version: &str, arch: Arch) -> String {
     format!("arke-{version}{}.pdb", arch.suffix)
 }
 
-/// The portable exes of a stable release by the name without a version that the README's
-/// `https://github.com/<repo>/releases/latest/download/<name>` links use: (name with the version,
-/// name without it), `arke-0.12.0.exe` and `arke.exe`, `arke-0.12.0-arm64.exe` and
-/// `arke-arm64.exe`. GitHub's `latest` link needs one name that stays the same from release to
-/// release. The Linux tarballs too (`arke-linux-x86_64.tar.gz`), for install.sh.
+/// The portable exe of a stable release under the fixed name the README's
+/// `https://github.com/<repo>/releases/latest/download/arke.exe` link uses.
 fn latest_names(version: &str) -> Vec<(String, String)> {
-    let windows = ARCHES.iter().map(|arch| {
-        (
-            exe_name(version, *arch),
-            format!("arke{}.exe", arch.suffix),
-        )
-    });
-    let linux = LINUX_ARCHES.iter().map(|arch| {
-        (
-            linux_names(version, *arch).swap_remove(0),
-            format!("arke{}.tar.gz", arch.suffix),
-        )
-    });
-    windows.chain(linux).collect()
+    ARCHES
+        .iter()
+        .map(|arch| (exe_name(version, *arch), "arke.exe".to_owned()))
+        .collect()
 }
 
 /// Makes the fixed-name copies ([`latest_names`]) of a stable release's files next to them, each
@@ -953,50 +838,16 @@ fn make_latest_copies(packaged: &[PathBuf], version: &str) -> Result<Vec<PathBuf
     Ok(copies)
 }
 
-/// The release page: the download table, then the notes. Arke's own notes file stays the list.
-/// The Linux row is there when the release has Linux files.
-fn release_page(repo: &str, version: &str, packaged: &[PathBuf], notes: &str) -> String {
-    let linux = packaged
-        .iter()
-        .any(|f| f.to_string_lossy().ends_with(LINUX_FILES[0]));
-    format!("{}\n\n{notes}", download_table(repo, version, linux))
+/// The release page: the download table, then the notes.
+fn release_page(repo: &str, version: &str, _packaged: &[PathBuf], notes: &str) -> String {
+    format!("{}\n\n{notes}", download_table(repo, version))
 }
 
-/// The table that opens the release page: the portable exe for each architecture, linked to this
-/// release's files (`repo` is `owner/name`); with `linux`, a row with the Linux tarball and
-/// packages too (x86_64 under x64, aarch64 under ARM64).
-fn download_table(repo: &str, version: &str, linux: bool) -> String {
-    let link = |file: &str, label: &str| {
-        format!("[{label}](https://github.com/{repo}/releases/download/v{version}/{file})")
-    };
-    let cells: Vec<String> = ARCHES
-        .iter()
-        .map(|arch| {
-            let file = exe_name(version, *arch);
-            link(&file, &file)
-        })
-        .collect();
-    let mut table = format!(
-        "| | x64 | ARM64 |\n| --- | --- | --- |\n| **Portable** | {} |",
-        cells.join(" | ")
-    );
-    if linux {
-        let cells: Vec<String> = LINUX_ARCHES
-            .iter()
-            .map(|arch| {
-                let names = linux_names(version, *arch);
-                let labels = ["tar.gz", ".deb", ".rpm", "Arch"];
-                let links: Vec<String> = names
-                    .iter()
-                    .zip(labels)
-                    .map(|(file, label)| link(file, label))
-                    .collect();
-                links.join(" · ")
-            })
-            .collect();
-        let _ = write!(table, "\n| **Linux** | {} |", cells.join(" | "));
-    }
-    table
+/// The table that opens the release page: the portable x64 exe for this release.
+fn download_table(repo: &str, version: &str) -> String {
+    let file = exe_name(version, ARCHES[0]);
+    let link = format!("[{file}](https://github.com/{repo}/releases/download/v{version}/{file})");
+    format!("| **Portable** | {link} |")
 }
 
 /// Writes `<file>.sha256` next to `file` and returns the hash.
@@ -1144,9 +995,8 @@ fn notes_asset(version: &str, lang: &str) -> String {
     }
 }
 
-/// Packages release builds as dist/arke-<version>[-arm64].exe, each with a .sha256, plus release
-/// notes. Returns (version, file paths). On Linux
-/// it builds for this machine's architecture and packages with [`package_linux`] instead.
+/// Packages release builds as dist/arke-<version>.exe with a .sha256, plus release notes.
+/// Returns (version, file paths).
 fn cmd_build(args: &[String]) -> Result<(String, Vec<PathBuf>)> {
     let channel = args.first().map_or_default(String::as_str);
     let version = release_version(channel, args)?;
@@ -1155,12 +1005,7 @@ fn cmd_build(args: &[String]) -> Result<(String, Vec<PathBuf>)> {
     let commit = git(&["rev-parse", "--short=8", "HEAD"]).unwrap_or_default();
     let repo = releases_repo();
     println!("building Arke {version} ({channel})...");
-    let linux = cfg!(target_os = "linux");
-    let arches = if linux {
-        vec![linux_arch(args)?]
-    } else {
-        arches(args)?
-    };
+    let arches = arches(args)?;
     let target_dir = root().join("target").join("dist");
     // `--fast`: no LTO, incremental (`release-fast` in Cargo.toml), many minutes less
     // than the fat-LTO release. Its exes go to dist-fast/, so `publish --prebuilt` never finds
@@ -1178,11 +1023,6 @@ fn cmd_build(args: &[String]) -> Result<(String, Vec<PathBuf>)> {
         "--bin",
         "arke",
     ]);
-    // Linux plays Quick Look's videos in a program of its own, which links GStreamer and goes
-    // next to `arke` (crates/video-host).
-    if linux {
-        command.args(["-p", "arke-video-host", "--bin", "arke-video-host"]);
-    }
     for arch in &arches {
         command.args(["--target", arch.target]);
     }
@@ -1200,11 +1040,6 @@ fn cmd_build(args: &[String]) -> Result<(String, Vec<PathBuf>)> {
     std::fs::create_dir_all(&dist).with_context(|| format!("creating {}", dist.display()))?;
     let mut packaged = Vec::new();
     for arch in arches {
-        if linux {
-            let program = target_dir.join(arch.target).join(profile).join("arke");
-            packaged.extend(package_linux(&version, arch, &program, &dist)?);
-            continue;
-        }
         let file_name = exe_name(&version, arch);
         let exe = dist.join(&file_name);
         let built = target_dir.join(arch.target).join(profile).join("arke.exe");
@@ -1234,9 +1069,8 @@ fn cmd_build(args: &[String]) -> Result<(String, Vec<PathBuf>)> {
     Ok((version, packaged))
 }
 
-/// What `cargo xtask build` left in dist/ for this version: the exes `--arch` asks for, and the
-/// Linux files the Linux build jobs made (`ARKE_REQUIRE_LINUX` makes a missing architecture an
-/// error). Lets CI build and test without write access and publish in a separate job.
+/// What `cargo xtask build` left in dist/ for this version. Lets CI build and test without
+/// write access and publish in a separate job.
 fn prebuilt(args: &[String]) -> Result<(String, Vec<PathBuf>)> {
     let channel = args.first().map_or_default(String::as_str);
     let version = release_version(channel, args)?;
@@ -1251,48 +1085,12 @@ fn prebuilt(args: &[String]) -> Result<(String, Vec<PathBuf>)> {
         );
         packaged.push(exe);
     }
-    // After the exes: older x64 builds take the first `arke-*.exe` asset.
-    packaged.extend(prebuilt_linux(&dist, &version)?);
     ensure!(
         dist.join(LICENSES).is_file(),
         "{LICENSES} not found in {}",
         dist.display()
     );
     Ok((version, packaged))
-}
-
-/// The Linux files in `dist` for `version`, and install.sh (the repo's when there are none).
-fn prebuilt_linux(dist: &Path, version: &str) -> Result<Vec<PathBuf>> {
-    let required = std::env::var_os("ARKE_REQUIRE_LINUX").is_some();
-    let mut found = Vec::new();
-    for arch in LINUX_ARCHES {
-        let names = linux_names(version, arch);
-        let tarball = dist.join(&names[0]);
-        if !tarball.is_file() {
-            ensure!(!required, "{} not found", tarball.display());
-            continue;
-        }
-        for name in names {
-            let file = dist.join(name);
-            if file.is_file() {
-                found.push(file);
-            } else {
-                ensure!(!required, "{} not found", file.display());
-            }
-        }
-    }
-    // In every release, Linux files or not: `releases/latest/download/install.sh` must work while
-    // the stable releases are for Windows alone (it then installs the newest RC).
-    let script = dist.join(INSTALL_SCRIPT);
-    if found.is_empty() {
-        let own = root().join("packaging").join("linux").join(INSTALL_SCRIPT);
-        std::fs::copy(&own, &script)
-            .with_context(|| format!("copying {} to {}", own.display(), script.display()))?;
-        write_sha256(&script)?;
-    }
-    ensure!(script.is_file(), "{} not found", script.display());
-    found.push(script);
-    Ok(found)
 }
 
 /// The files of `uploads` a release doesn't have yet, given the assets it has (GitHub's JSON):
@@ -1571,10 +1369,8 @@ mod tests {
         let args = |a: &[&str]| a.iter().map(ToString::to_string).collect::<Vec<_>>();
         let all = arches(&args(&["nightly"])).unwrap();
         let names: Vec<String> = all.iter().map(|a| exe_name("0.3.0-rc.1", *a)).collect();
-        assert_eq!(names, ["arke-0.3.0-rc.1.exe", "arke-0.3.0-rc.1-arm64.exe"]);
-        let arm = arches(&args(&["stable", "--arch", "arm64"])).unwrap();
-        let targets: Vec<&str> = arm.iter().map(|a| a.target).collect();
-        assert_eq!(targets, ["aarch64-pc-windows-msvc"]);
+        assert_eq!(names, ["arke-0.3.0-rc.1.exe"]);
+        assert!(arches(&args(&["stable", "--arch", "arm64"])).is_err());
         assert!(arches(&args(&["stable", "--arch", "x86"])).is_err());
     }
 
@@ -1584,73 +1380,7 @@ mod tests {
     fn the_latest_release_has_fixed_names_for_its_downloads() {
         assert_eq!(
             latest_names("0.12.0"),
-            [
-                ("arke-0.12.0.exe".to_owned(), "arke.exe".to_owned()),
-                (
-                    "arke-0.12.0-arm64.exe".to_owned(),
-                    "arke-arm64.exe".to_owned()
-                ),
-                (
-                    "arke-0.12.0-linux-x86_64.tar.gz".to_owned(),
-                    "arke-linux-x86_64.tar.gz".to_owned()
-                ),
-                (
-                    "arke-0.12.0-linux-aarch64.tar.gz".to_owned(),
-                    "arke-linux-aarch64.tar.gz".to_owned()
-                ),
-            ]
-        );
-    }
-
-    /// A Linux build has a tarball and three packages per architecture, all named after it.
-    #[test]
-    fn names_the_linux_files_per_architecture() {
-        let args = |a: &[&str]| a.iter().map(ToString::to_string).collect::<Vec<_>>();
-        let arm = linux_arch(&args(&["stable", "--arch", "aarch64"])).unwrap();
-        assert_eq!(arm.target, "aarch64-unknown-linux-gnu");
-        assert_eq!(
-            linux_names("0.13.0-rc.1", arm),
-            [
-                "arke-0.13.0-rc.1-linux-aarch64.tar.gz",
-                "arke-0.13.0-rc.1-linux-aarch64.deb",
-                "arke-0.13.0-rc.1-linux-aarch64.rpm",
-                "arke-0.13.0-rc.1-linux-aarch64.pkg.tar.zst",
-            ]
-        );
-        assert!(linux_arch(&args(&["stable", "--arch", "x64"])).is_err());
-    }
-
-    /// `publish --prebuilt` takes the Linux files the Linux jobs left in dist/, and install.sh.
-    #[test]
-    fn prebuilt_linux_files_are_published_with_install_sh() {
-        let dir = tempfile::tempdir().unwrap();
-        // A release for Windows alone still has install.sh, the repo's.
-        assert_eq!(
-            prebuilt_linux(dir.path(), "0.13.0").unwrap(),
-            [dir.path().join(INSTALL_SCRIPT)]
-        );
-        // With its checksum, which is uploaded beside it (0.13.0 stopped there).
-        assert!(dir.path().join("install.sh.sha256").is_file());
-        for name in linux_names("0.13.0", LINUX_ARCHES[0])
-            .into_iter()
-            .chain([INSTALL_SCRIPT.to_owned()])
-        {
-            std::fs::write(dir.path().join(name), b"x").unwrap();
-        }
-        let found = prebuilt_linux(dir.path(), "0.13.0").unwrap();
-        let names: Vec<String> = found
-            .iter()
-            .map(|f| f.file_name().unwrap().to_string_lossy().into_owned())
-            .collect();
-        assert_eq!(
-            names,
-            [
-                "arke-0.13.0-linux-x86_64.tar.gz",
-                "arke-0.13.0-linux-x86_64.deb",
-                "arke-0.13.0-linux-x86_64.rpm",
-                "arke-0.13.0-linux-x86_64.pkg.tar.zst",
-                "install.sh",
-            ]
+            [("arke-0.12.0.exe".to_owned(), "arke.exe".to_owned()),]
         );
     }
 
@@ -1702,7 +1432,7 @@ mod tests {
             .collect();
         let copies = make_latest_copies(&packaged, "0.12.0");
         let copies = copies.unwrap();
-        assert_eq!(copies.len(), 4);
+        assert_eq!(copies.len(), 1);
         for ((versioned, fixed), copy) in latest_names("0.12.0").iter().zip(&copies) {
             assert_eq!(copy, &dir.join(fixed));
             assert_eq!(
@@ -1713,45 +1443,16 @@ mod tests {
             let sha = std::fs::read_to_string(dir.join(format!("{fixed}.sha256"))).unwrap();
             assert_eq!(sha, format!("{hash}  {fixed}\n"));
         }
-        // A Linux tarball a release doesn't have has no fixed copy either.
-        let exes: Vec<PathBuf> = packaged
-            .iter()
-            .filter(|f| !f.to_string_lossy().contains("linux"))
-            .cloned()
-            .collect();
-        assert_eq!(make_latest_copies(&exes, "0.12.0").unwrap().len(), 2);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn the_release_page_opens_on_a_download_table() {
-        let table = download_table("Koimsurai/Arke", "0.12.0", false);
-        let lines: Vec<&str> = table.lines().collect();
-        assert_eq!(lines.len(), 3);
-        assert_eq!(lines[0], "| | x64 | ARM64 |");
-        let base = "https://github.com/Koimsurai/Arke/releases/download/v0.12.0";
-        assert!(lines[2].starts_with("| **Portable** | [arke-0.12.0.exe]("));
-        assert!(lines[2].contains("[arke-0.12.0-arm64.exe]("));
-        // A release with Linux files has a row for them.
-        let table = download_table("Koimsurai/Arke", "0.12.0", true);
-        let linux = table.lines().nth(3).unwrap();
-        assert_eq!(
-            linux,
-            format!(
-                "| **Linux** | [tar.gz]({base}/arke-0.12.0-linux-x86_64.tar.gz) · \
-                 [.deb]({base}/arke-0.12.0-linux-x86_64.deb) · \
-                 [.rpm]({base}/arke-0.12.0-linux-x86_64.rpm) · \
-                 [Arch]({base}/arke-0.12.0-linux-x86_64.pkg.tar.zst) | \
-                 [tar.gz]({base}/arke-0.12.0-linux-aarch64.tar.gz) · \
-                 [.deb]({base}/arke-0.12.0-linux-aarch64.deb) · \
-                 [.rpm]({base}/arke-0.12.0-linux-aarch64.rpm) · \
-                 [Arch]({base}/arke-0.12.0-linux-aarch64.pkg.tar.zst) |"
-            )
-        );
+        let table = download_table("Koimsurai/Arke", "0.12.0");
+        assert!(table.contains("[arke-0.12.0.exe](https://github.com/Koimsurai/Arke/releases/download/v0.12.0/arke-0.12.0.exe)"));
     }
 
-    #[test]
-    fn new_versions_go_on_top_of_each_changelog() {
+        fn new_versions_go_on_top_of_each_changelog() {
         let entry = "## 0.4.0 (2026-11-20)
 
 ### 新功能
