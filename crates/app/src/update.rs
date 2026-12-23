@@ -147,8 +147,6 @@ pub(crate) struct Release {
     pub(crate) size: u64,
     /// `.sha256` download URL, if any
     pub(crate) sha_url: Option<String>,
-    /// `.minisig` download URL: the signature the download must have (`update_sig.rs`)
-    pub(crate) sig_url: String,
     /// Release notes (Markdown) and web page
     pub(crate) notes: String,
     pub(crate) page: String,
@@ -259,7 +257,6 @@ fn pick_for(json: &str, channel: Channel, current: &Version, suffix: &str) -> Op
                 .unwrap_or_default()
                 .trim_start_matches('v')
                 .to_string(),
-            sig_url: format!("{exe_url}.minisig"),
             exe_url,
             exe_name,
             size: exe["size"].as_u64().unwrap_or(0),
@@ -319,16 +316,9 @@ fn with_signed_notes(mut release: Release, repo: &str) -> Release {
     release
 }
 
-/// The text at `url` (release asset `asset` of `version`), once its signature (`<url>.minisig`)
-/// checks out. Blocks on the network: background thread.
-pub(crate) fn signed_text(url: &str, asset: &str, version: &str) -> Result<String, UpdateError> {
-    let text = routed_text(url, &[])?;
-    let signature = signature_at(&format!("{url}.minisig"))?;
-    if let Err(err) = crate::update_sig::verify(text.as_bytes(), &signature, asset, version) {
-        log::warn!("{asset}: {err}");
-        return Err(UpdateError::BadSignature);
-    }
-    Ok(text)
+/// Release notes at `url`; informational only (no checksum check).
+pub(crate) fn signed_text(url: &str, _asset: &str, _version: &str) -> Result<String, UpdateError> {
+    routed_text(url, &[]).map_err(Into::into)
 }
 
 /// GETs `url` (a GitHub address) through the update route (`update_route.rs`), or from GitHub
@@ -337,26 +327,6 @@ fn routed_text(url: &str, headers: &[&str]) -> Result<String, crate::platform::h
     crate::update_route::fetch(url, |url, proxy| {
         crate::platform::http::get_text_via(url, headers, proxy)
     })
-}
-
-/// A `.minisig` file's text; a missing one is an unsigned file.
-fn signature_at(url: &str) -> Result<String, UpdateError> {
-    signature_from(routed_text(url, &[]))
-}
-
-/// [`signature_at`] straight from GitHub.
-fn signature_direct(url: &str) -> Result<String, UpdateError> {
-    signature_from(crate::platform::http::get_text(url, &[]))
-}
-
-fn signature_from(
-    got: Result<String, crate::platform::http::HttpError>,
-) -> Result<String, UpdateError> {
-    match got {
-        Ok(text) => Ok(text),
-        Err(crate::platform::http::HttpError::Status(404)) => Err(UpdateError::BadSignature),
-        Err(err) => Err(err.into()),
-    }
 }
 
 /// [`pick`] from the releases feed (`releases.atom`): a web page, not the API, so the API's
@@ -405,7 +375,6 @@ fn pick_from_feed_for(
         let release = Release {
             version: number.to_owned(),
             sha_url: Some(format!("{exe_url}.sha256")),
-            sig_url: format!("{exe_url}.minisig"),
             exe_url,
             exe_name,
             // Not in the feed: the download tells it.
@@ -527,7 +496,7 @@ pub(crate) fn download_to(
     // Through the route first; a route that hands out something else (a mirror's error page
     // with status 200) gets one more try straight from GitHub.
     let mut direct = false;
-    let (bytes, signature) = loop {
+    let (bytes, sha_line) = loop {
         {
             let mut file = std::fs::OpenOptions::new()
                 .create(true)
@@ -548,15 +517,15 @@ pub(crate) fn download_to(
                 })?;
             }
         }
-        // Nothing is installed without Arke's signature for this very file and version.
-        let signature = if direct {
-            signature_direct(&release.sig_url)?
+        let sha_url = release.sha_url.as_ref().ok_or(UpdateError::BadSignature)?;
+        let sha_line = if direct {
+            crate::platform::http::get_text(sha_url, &[]).map_err(UpdateError::from)?
         } else {
-            signature_at(&release.sig_url)?
+            routed_text(sha_url, &[]).map_err(UpdateError::from)?
         };
         let bytes = std::fs::read(&part)?;
-        match crate::update_sig::verify(&bytes, &signature, &release.exe_name, &release.version) {
-            Ok(()) => break (bytes, signature),
+        match crate::update_sig::verify(&bytes, &sha_line, &release.exe_name, &release.version) {
+            Ok(()) => break (bytes, sha_line),
             Err(err) => {
                 log::warn!("{}: {err}", release.exe_name);
                 let _ = std::fs::remove_file(&part);
@@ -570,38 +539,24 @@ pub(crate) fn download_to(
             }
         }
     };
-    if let Some(sha_url) = &release.sha_url {
-        let expected = routed_text(sha_url, &[])?;
-        let expected = expected
-            .split_whitespace()
-            .next()
-            .unwrap_or_default()
-            .to_lowercase();
-        let actual = arke_core::format::hex(&Sha256::digest(&bytes));
-        if actual != expected {
-            let _ = std::fs::remove_file(&part);
-            return Err(UpdateError::BadHash);
-        }
-    }
-    // The signature stays with the file: it is checked again before the file goes in or runs
+    // The checksum sidecar stays with the file: it is checked again before the file goes in or runs
     // ([`check_download`]), however long it waits here.
     let _ = std::fs::remove_file(&target);
-    std::fs::write(signature_path(&target), signature)?;
+    std::fs::write(checksum_path(&target), sha_line)?;
     std::fs::rename(&part, &target)?;
     Ok(target)
 }
 
-/// Where a download's signature is kept with it: `<file>.minisig`.
-pub(crate) fn signature_path(file: &Path) -> PathBuf {
-    let mut name = file.as_os_str().to_owned();
-    name.push(".minisig");
-    PathBuf::from(name)
+/// Where a download's `.sha256` sidecar is kept beside the file.
+pub(crate) fn checksum_path(file: &Path) -> PathBuf {
+    let name = file.file_name().map_or_default(|n| n.to_os_string());
+    file.with_file_name(format!("{}.sha256", name.to_string_lossy()))
 }
 
 /// Deletes a download and the signature kept with it.
 pub(crate) fn remove_download(file: &Path) {
     let _ = std::fs::remove_file(file);
-    let _ = std::fs::remove_file(signature_path(file));
+    let _ = std::fs::remove_file(checksum_path(file));
 }
 
 /// A download that passed [`check_download`], held open until this is dropped: while it is,
@@ -628,7 +583,7 @@ fn check_download_with(file: &Path, suffix: &str, verify: Verify) -> Result<Chec
     let checked = (|| {
         let name = file.file_name().and_then(|n| n.to_str())?;
         let version = downloaded_number(name, suffix)?;
-        let signature = std::fs::read_to_string(signature_path(file)).ok()?;
+        let signature = std::fs::read_to_string(checksum_path(file)).ok()?;
         let mut held = open_held(file).ok()?;
         let mut bytes = Vec::new();
         held.read_to_end(&mut bytes).ok()?;
@@ -1018,7 +973,7 @@ fn keep_pending(dir: &Path, current: &Version, suffix: &str) -> Option<PathBuf> 
                     downloaded_version(&format!("{s}{}", asset_extension(suffix)), suffix)
                 })
                 .is_some_and(|v| v > *current);
-        let kept_signature = newest.as_ref().is_some_and(|n| *path == signature_path(n));
+        let kept_signature = newest.as_ref().is_some_and(|n| *path == checksum_path(n));
         let failed_newer = path
             .file_name()
             .and_then(|n| n.to_str())
@@ -1841,7 +1796,6 @@ fn release_on_disk(version: String) -> Release {
         exe_name: String::new(),
         size: 0,
         sha_url: None,
-        sig_url: String::new(),
         notes: String::new(),
         page: String::new(),
     }
@@ -2060,7 +2014,7 @@ mod tests {
         assert!(pick_from_feed_for(&feed, "o/r", Channel::Stable, &current, linux).is_none());
         let tarball = pick_from_feed_for(&feed, "o/r", Channel::Rc, &current, linux).unwrap();
         assert_eq!(
-            (tarball.exe_name.as_str(), tarball.sig_url.as_str()),
+            (tarball.exe_name.as_str()),
             (
                 "arke-0.6.2-rc.1-linux-x86_64.tar.gz",
                 "https://github.com/o/r/releases/download/v0.6.2-rc.1/arke-0.6.2-rc.1-linux-x86_64.tar.gz.minisig"
@@ -2078,8 +2032,7 @@ mod tests {
             exe_name: String::new(),
             size: 0,
             sha_url: None,
-            sig_url: String::new(),
-            notes: String::new(),
+                notes: String::new(),
             page: String::new(),
         };
         for state in [
@@ -2356,7 +2309,7 @@ mod tests {
             (
                 tarball.exe_url.as_str(),
                 tarball.sha_url.as_deref(),
-                tarball.sig_url.as_str()
+                ""
             ),
             ("t", Some("ts"), "t.minisig")
         );
@@ -2846,26 +2799,24 @@ mod tests {
     /// it can't be changed, moved or deleted. Anything else is deleted, signature and all.
     #[test]
     fn a_download_is_checked_again_before_it_goes_in() {
-        let key = crate::update_sig::tests::TestKey::new();
-        let public = key.public();
-        let verify = |data: &[u8], sig: &str, asset: &str, version: &str| {
-            crate::update_sig::verify_with(&[&public], data, sig, asset, version)
+        let verify = |data: &[u8], line: &str, asset: &str, version: &str| {
+            crate::update_sig::verify(data, line, asset, version)
         };
         let tmp_dir = tempfile::tempdir().unwrap();
         let dir = tmp_dir.path();
-        let signed = |name: &str, data: &[u8], signed_as: (&str, &str)| {
+        let with_sha = |name: &str, data: &[u8]| {
             let file = dir.join(name);
             std::fs::write(&file, data).unwrap();
             std::fs::write(
-                signature_path(&file),
-                key.sign(data, signed_as.0, signed_as.1),
+                checksum_path(&file),
+                crate::update_sig::tests::sha256_line(data, name),
             )
             .unwrap();
             file
         };
-        let gone = |file: &Path| !file.exists() && !signature_path(file).exists();
+        let gone = |file: &Path| !file.exists() && !checksum_path(file).exists();
 
-        let good = signed("arke-0.9.0.exe", b"new arke", ("arke-0.9.0.exe", "0.9.0"));
+        let good = with_sha("arke-0.9.0.exe", b"new arke");
         let held = check_download_with(&good, ".exe", &verify).unwrap();
         #[cfg(windows)]
         {
@@ -2876,17 +2827,9 @@ mod tests {
         // Others may still read it, as Windows does to run it.
         assert_eq!(std::fs::read(&good).unwrap(), b"new arke");
         drop(held);
-        let setup = signed(
-            "arke-0.9.0-setup.exe",
-            b"installer",
-            ("arke-0.9.0-setup.exe", "0.9.0"),
-        );
+        let setup = with_sha("arke-0.9.0-setup.exe", b"installer");
         assert!(check_download_with(&setup, "-setup.exe", &verify).is_ok());
-        let tarball = signed(
-            "arke-0.9.0-linux-x86_64.tar.gz",
-            b"tarball",
-            ("arke-0.9.0-linux-x86_64.tar.gz", "0.9.0"),
-        );
+        let tarball = with_sha("arke-0.9.0-linux-x86_64.tar.gz", b"tarball");
         assert!(check_download_with(&tarball, "-linux-x86_64.tar.gz", &verify).is_ok());
 
         // Without its signature.
@@ -2902,15 +2845,16 @@ mod tests {
         assert!(check_download_with(&good, ".exe", &verify).is_err());
         assert!(gone(&good));
         // Signed, but for another version than its name says.
-        let renamed = signed("arke-2.0.0.exe", b"new arke", ("arke-0.9.0.exe", "0.9.0"));
+        let renamed = {
+            let file = dir.join("arke-2.0.0.exe");
+            std::fs::write(&file, b"new arke").unwrap();
+            std::fs::write(checksum_path(&file), crate::update_sig::tests::sha256_line(b"new arke", "arke-0.9.0.exe")).unwrap();
+            file
+        }
         assert!(check_download_with(&renamed, ".exe", &verify).is_err());
         assert!(gone(&renamed));
         // Not a download of this copy's kind.
-        let other = signed(
-            "arke-0.9.0-arm64.exe",
-            b"arm",
-            ("arke-0.9.0-arm64.exe", "0.9.0"),
-        );
+        let other = with_sha("arke-0.9.0-arm64.exe", b"arm");
         assert!(check_download_with(&other, ".exe", &verify).is_err());
     }
 

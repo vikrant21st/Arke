@@ -46,9 +46,7 @@ jobs:
         if: steps.changed.outputs.build == 'true' && inputs.dry_run
         shell: bash
         env:
-          MINISIGN_SECRET_KEY: ${{ secrets.MINISIGN_SECRET_KEY }}
-        run: |
-          cargo xtask sign-check
+                  run: |
           cargo xtask build nightly
           ls -l dist
       - name: publish
@@ -56,5 +54,4 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # Nightly updates are signed like the others (update_sig.rs).
-          MINISIGN_SECRET_KEY: ${{ secrets.MINISIGN_SECRET_KEY }}
-        run: cargo xtask publish nightly # zizmor: ignore[use-trusted-publishing] publishes a GitHub release, not a package index
+                  run: cargo xtask publish nightly # zizmor: ignore[use-trusted-publishing] publishes a GitHub release, not a package index

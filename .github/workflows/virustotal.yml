@@ -36,7 +36,7 @@ jobs:
         run: |
           gh release download "$TAG" --pattern '*.exe' --dir dist
           # A stable release also has these files under names without the version (the README's
-          # download links, each with its own .sha256 and .minisig): the same bytes, scanned once
+          # download links, each with its own .sha256): the same bytes, scanned once
           # under their own names.
           rm -f dist/arke.exe       # Files under 32 MB go to /files; larger ones (the x64 exe) need a one-time upload URL.
       # Links point at the file's SHA-256 page, which shows the result once the engines finish.
@@ -87,7 +87,7 @@ jobs:
             v="${TAG#v}"
             cat >> notes.md <<EOF
 
-          **Which file?** \`arke-$v.exe\` is the portable build: run it from any folder; Arke keeps settings in a \`data\` folder next to the exe. \`-arm64\` is for ARM64 PCs. \`.sha256\` is each file's checksum; \`.minisig\` is its signature. \`arke.exe\` and \`arke-arm64.exe\` are the same files without the version in the name.
+          **Which file?** \`arke-$v.exe\` is the portable build: run it from any folder; Arke keeps settings in a \`data\` folder next to the exe. \`-arm64\` is for ARM64 PCs. \`.sha256\` is each file's checksum. \`arke.exe\` and \`arke-arm64.exe\` are the same files without the version in the name.
           EOF
           fi
           if cmp -s notes.md before.md; then exit 0; fi

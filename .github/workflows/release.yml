@@ -42,9 +42,9 @@ jobs:
       - name: test
         run: cargo nextest run --locked --workspace --profile ci
 
-  # The release has arke-<version>.exe with a .sha256 and .minisig, its symbols
+  # The release has arke-<version>.exe with a .sha256, its symbols
   # arke-<version>.pdb (for reading crash logs), and THIRD_PARTY_LICENSES.md; a stable release also has arke.exe
-  # without the version (the README's /releases/latest/download/ link), with its own .sha256 and .minisig.
+  # without the version (the README's /releases/latest/download/ link), with its own .sha256.
   build:
     runs-on: windows-latest
     strategy:
@@ -139,13 +139,11 @@ jobs:
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: dist/*.exe
-      # Signs every file Arke downloads (update_sig.rs checks them): only this job sees the key.
       - name: publish
         shell: bash
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          MINISIGN_SECRET_KEY: ${{ secrets.MINISIGN_SECRET_KEY }}
-          CHANNEL: ${{ needs.test.outputs.channel }}
+                    CHANNEL: ${{ needs.test.outputs.channel }}
           NUMBER: ${{ needs.test.outputs.number }}
         run: |
           args=("$CHANNEL")

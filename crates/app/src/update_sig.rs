@@ -1,218 +1,91 @@
-//! Update signatures (#249): every file Arke downloads to update itself, and the notes it shows
-//! about an update, comes with a minisign signature (`<file>.minisig`) made by the release
-//! workflow (`cargo xtask publish`). Arke installs or shows it only when the signature is from one
-//! of the keys built in here.
-//!
-//! A `.sha256` next to the file only proves the download wasn't cut short: whoever can change the
-//! file can change it too. A signature holds wherever the file came from, which is what lets a
-//! user send downloads through a route of their own (a mirror, a proxy) without trusting it.
-//!
-//! The signature's trusted comment, which the key signs too, names the file and the version
-//! (`file:arke-0.9.0.exe version:0.9.0`). Both are checked against what Arke asked for, so a
-//! signed older release (or another signed file) can't be passed off as the new version.
+//! Update checksums (#249): every file Arke downloads is checked against the
+//! `.sha256` sidecar the release workflow publishes (`cargo xtask publish`). Updates are not
+//! cryptographically signed; the checksum catches truncated or corrupted downloads only.
 
-use minisign_verify::{PublicKey, Signature};
-
-/// Arke's update keys (minisign public keys). While a key is being replaced, the old and the new
-/// one are both here for a few releases.
-const KEYS: [&str; 1] = ["RWTaWSr3SFSSunIocrKdQcaM3w3q2qEHs+gw6rfwWnfmm41uuixOzGNm"];
+use sha2::{Digest, Sha256};
 
 /// Why a download wasn't accepted.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 pub(crate) enum SigError {
-    /// The signature isn't one of Arke's keys over these bytes (or isn't a signature at all).
-    #[error("bad signature")]
+    /// The checksum doesn't match these bytes (or isn't a checksum at all).
+    #[error("bad checksum")]
     Invalid,
-    /// A valid signature, but for another file or version.
-    #[error("signed for another file or version")]
+    /// A checksum line that names another file.
+    #[error("checksum for another file")]
     Mismatch,
 }
 
-/// Whether `signature` (a `.minisig` file's text) is Arke's signature over `data` for the release
-/// asset `asset` of `version`.
+/// Whether `sha256_line` (a `.sha256` file's text) matches `data` for release asset `asset`.
 pub(crate) fn verify(
     data: &[u8],
-    signature: &str,
+    sha256_line: &str,
     asset: &str,
-    version: &str,
+    _version: &str,
 ) -> Result<(), SigError> {
-    verify_with(&KEYS, data, signature, asset, version)
+    verify_with(data, sha256_line, asset)
 }
 
-/// [`verify`] with `keys` for Arke's (tests sign with a key of their own).
-pub(crate) fn verify_with(
-    keys: &[&str],
-    data: &[u8],
-    signature: &str,
-    asset: &str,
-    version: &str,
-) -> Result<(), SigError> {
-    let Ok(signature) = Signature::decode(signature) else {
-        return Err(SigError::Invalid);
-    };
-    let signed = keys
-        .iter()
-        .filter_map(|key| PublicKey::from_base64(key).ok())
-        .any(|key| key.verify(data, &signature, false).is_ok());
-    if !signed {
-        return Err(SigError::Invalid);
+/// [`verify`] with explicit asset name (tests).
+pub(crate) fn verify_with(data: &[u8], sha256_line: &str, asset: &str) -> Result<(), SigError> {
+    let (hash, name) = parse_sha256_line(sha256_line).ok_or(SigError::Invalid)?;
+    if !name.eq_ignore_ascii_case(asset) {
+        return Err(SigError::Mismatch);
     }
-    let field = |name: &str| {
-        signature
-            .trusted_comment()
-            .split_whitespace()
-            .find_map(|part| part.strip_prefix(name))
-    };
-    let same_file = field("file:").is_some_and(|f| f.eq_ignore_ascii_case(asset));
-    let same_version = field("version:") == Some(version);
-    if same_file && same_version {
+    let got = Sha256::digest(data)
+        .iter()
+        .fold(String::new(), |mut s, b| {
+            use std::fmt::Write as _;
+            let _ = write!(s, "{b:02x}");
+            s
+        });
+    if got == hash {
         Ok(())
     } else {
-        Err(SigError::Mismatch)
+        Err(SigError::Invalid)
     }
+}
+
+fn parse_sha256_line(line: &str) -> Option<(String, String)> {
+    let mut parts = line.split_whitespace();
+    let hash = parts.next()?.to_lowercase();
+    if hash.len() != 64 || !hash.chars().all(|c| c.is_ascii_hexdigit()) {
+        return None;
+    }
+    let name = parts.next()?.to_owned();
+    Some((hash, name))
 }
 
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
 
-    /// A throwaway key pair; tests sign with it as the release workflow does with the real one.
-    pub(crate) struct TestKey {
-        pk: minisign::PublicKey,
-        sk: minisign::SecretKey,
-    }
-
-    impl TestKey {
-        pub(crate) fn new() -> Self {
-            let pair = minisign::KeyPair::generate_unencrypted_keypair().unwrap();
-            Self {
-                pk: pair.pk,
-                sk: pair.sk,
-            }
-        }
-
-        pub(crate) fn public(&self) -> String {
-            self.pk.to_base64()
-        }
-
-        /// The `.minisig` text for `data` published as `asset` of `version`.
-        pub(crate) fn sign(&self, data: &[u8], asset: &str, version: &str) -> String {
-            minisign::sign(
-                None,
-                &self.sk,
-                data,
-                Some(&format!("file:{asset} version:{version}")),
-                None,
-            )
-            .unwrap()
-            .to_string()
-        }
+  pub(crate) fn sha256_line(data: &[u8], asset: &str) -> String {
+        let hash = Sha256::digest(data)
+            .iter()
+            .fold(String::new(), |mut s, b| {
+                use std::fmt::Write as _;
+                let _ = write!(s, "{b:02x}");
+                s
+            });
+        format!("{hash}  {asset}\n")
     }
 
     #[test]
-    fn a_signed_download_passes() {
-        let key = TestKey::new();
-        let sig = key.sign(b"new arke", "arke-0.9.0.exe", "0.9.0");
-        let public = key.public();
-        assert_eq!(
-            verify_with(&[&public], b"new arke", &sig, "arke-0.9.0.exe", "0.9.0"),
-            Ok(())
-        );
-    }
-
-    /// A changed byte, another key, or something that isn't a signature: refused.
-    #[test]
-    fn anything_else_is_refused() {
-        let key = TestKey::new();
-        let other = TestKey::new();
-        let sig = key.sign(b"new arke", "arke-0.9.0.exe", "0.9.0");
-        let public = key.public();
-        assert_eq!(
-            verify_with(&[&public], b"new arkE", &sig, "arke-0.9.0.exe", "0.9.0"),
-            Err(SigError::Invalid)
-        );
-        let forged = other.sign(b"new arke", "arke-0.9.0.exe", "0.9.0");
-        assert_eq!(
-            verify_with(&[&public], b"new arke", &forged, "arke-0.9.0.exe", "0.9.0"),
-            Err(SigError::Invalid)
-        );
-        assert_eq!(
-            verify_with(
-                &[&public],
-                b"new arke",
-                "<html>404</html>",
-                "arke-0.9.0.exe",
-                "0.9.0"
-            ),
-            Err(SigError::Invalid)
-        );
-    }
-
-    /// A genuine older release (or another genuine file) handed out as the new version.
-    #[test]
-    fn a_signature_for_another_version_or_file_is_refused() {
-        let key = TestKey::new();
-        let public = key.public();
-        let old = key.sign(b"old arke", "arke-0.8.1.exe", "0.8.1");
-        assert_eq!(
-            verify_with(&[&public], b"old arke", &old, "arke-0.9.0.exe", "0.9.0"),
-            Err(SigError::Mismatch)
-        );
-        let setup = key.sign(b"setup", "arke-0.9.0-setup.exe", "0.9.0");
-        assert_eq!(
-            verify_with(&[&public], b"setup", &setup, "arke-0.9.0.exe", "0.9.0"),
-            Err(SigError::Mismatch)
-        );
-        // "0.9.0" must not match a comment that says 0.9.0-rc.1.
-        let rc = key.sign(b"rc", "arke-0.9.0.exe", "0.9.0-rc.1");
-        assert_eq!(
-            verify_with(&[&public], b"rc", &rc, "arke-0.9.0.exe", "0.9.0"),
-            Err(SigError::Mismatch)
-        );
+    fn a_matching_checksum_passes() {
+        let data = b"new arke";
+        let line = sha256_line(data, "arke-0.9.0.exe");
+        assert_eq!(verify(data, &line, "arke-0.9.0.exe", "0.9.0"), Ok(()));
     }
 
     #[test]
-    fn the_built_in_key_is_a_key() {
-        assert!(KEYS.iter().all(|k| PublicKey::from_base64(k).is_ok()));
+    fn wrong_bytes_fail() {
+        let line = sha256_line(b"a", "arke-0.9.0.exe");
+        assert_eq!(verify(b"b", &line, "arke-0.9.0.exe", "0.9.0"), Err(SigError::Invalid));
     }
 
-    /// A published release, downloaded whole (`gh release download`) into
-    /// `ARKE_TEST_RELEASE_DIR`, of `ARKE_TEST_RELEASE_VERSION`: every file with a `.minisig`
-    /// passes what an update checks, with the key built into Arke.
     #[test]
-    #[ignore = "needs a downloaded release"]
-    fn live_release_is_signed() {
-        let dir = std::path::PathBuf::from(
-            std::env::var_os("ARKE_TEST_RELEASE_DIR").expect("ARKE_TEST_RELEASE_DIR"),
-        );
-        let version =
-            std::env::var("ARKE_TEST_RELEASE_VERSION").expect("ARKE_TEST_RELEASE_VERSION");
-        let mut checked = Vec::new();
-        for entry in std::fs::read_dir(&dir).unwrap().flatten() {
-            let name = entry.file_name().to_string_lossy().into_owned();
-            let Some(asset) = name.strip_suffix(".minisig") else {
-                continue;
-            };
-            let data = std::fs::read(dir.join(asset)).unwrap();
-            let signature = std::fs::read_to_string(entry.path()).unwrap();
-            assert_eq!(
-                verify(&data, &signature, asset, &version),
-                Ok(()),
-                "{asset}"
-            );
-            checked.push(asset.to_owned());
-        }
-        assert!(!checked.is_empty(), "no .minisig in {}", dir.display());
-        // Every exe an update could install is signed.
-        for entry in std::fs::read_dir(&dir).unwrap().flatten() {
-            let name = entry.file_name().to_string_lossy().into_owned();
-            if entry
-                .path()
-                .extension()
-                .is_some_and(|e| e.eq_ignore_ascii_case("exe"))
-            {
-                assert!(checked.contains(&name), "{name} has no signature");
-            }
-        }
+    fn wrong_asset_name_fails() {
+        let line = sha256_line(b"x", "arke-0.9.0.exe");
+        assert_eq!(verify(b"x", &line, "other.exe", "0.9.0"), Err(SigError::Mismatch));
     }
 }

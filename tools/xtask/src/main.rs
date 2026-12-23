@@ -30,10 +30,6 @@
 //!                                                 build (or with --prebuilt take what is in dist/),
 //!                                                 then upload to GitHub Releases (repo from
 //!                                                 release.toml; needs GITHUB_TOKEN; curl), each
-//!                                                 file Arke downloads signed with
-//!                                                 MINISIGN_SECRET_KEY (.minisig)
-//! cargo xtask sign-check                          check that MINISIGN_SECRET_KEY is the key whose
-//!                                                 public half Arke has, without releasing
 //! cargo xtask gpui-patches <export|apply|check> ...
 //!                                                 keep the GPUI changes in third_party as patch
 //!                                                 files against the crates.io packages
@@ -868,123 +864,6 @@ fn write_sha256(file: &Path) -> Result<(String, u64)> {
     Ok((hash, bytes.len() as u64))
 }
 
-/// The update signing key from `MINISIGN_SECRET_KEY` (an unencrypted minisign secret key, as
-/// `minisign -G -W` writes it; the release workflow passes the repository secret). The public half
-/// is built into Arke (`update_sig.rs`).
-fn signing_key() -> Result<minisign::SecretKey> {
-    let text = std::env::var("MINISIGN_SECRET_KEY")
-        .ok()
-        .filter(|t| !t.trim().is_empty())
-        .context("MINISIGN_SECRET_KEY must be set: Arke only installs signed updates")?;
-    secret_key_from(&text)
-}
-
-/// An unencrypted minisign secret key from its text: the whole file or the key line alone. Read
-/// as bytes, not through `SecretKeyBox::into_secret_key`: that checks a checksum the minisign
-/// crate leaves empty in the unencrypted keys it makes, so it took the right key for a wrong
-/// password. Whether the key is the right one is checked by signing with it ([`check_key`]).
-fn secret_key_from(text: &str) -> Result<minisign::SecretKey> {
-    use base64::Engine as _;
-    let line = text
-        .lines()
-        .map(str::trim)
-        .rfind(|l| !l.is_empty() && !l.starts_with("untrusted comment:"))
-        .context("MINISIGN_SECRET_KEY has no key line")?;
-    let bytes = base64::engine::general_purpose::STANDARD
-        .decode(line)
-        .map_err(|e| anyhow!("MINISIGN_SECRET_KEY isn't base64: {e}"))?;
-    minisign::SecretKey::from_bytes(&bytes).map_err(|e| anyhow!("MINISIGN_SECRET_KEY: {e}"))
-}
-
-/// What a signature vouches for besides the bytes: the release asset name and the version, so a
-/// signature can't stand for another file or an older version (`update_sig.rs` checks both).
-fn trusted_comment(asset: &str, version: &str) -> String {
-    format!("file:{asset} version:{version}")
-}
-
-/// Signs `file`, published as `asset`, into `dist/<asset>.minisig`; returns that path.
-fn sign(file: &Path, asset: &str, version: &str, key: &minisign::SecretKey) -> Result<PathBuf> {
-    let data = std::fs::File::open(file).with_context(|| format!("reading {}", file.display()))?;
-    let signature = minisign::sign(
-        None,
-        key,
-        data,
-        Some(&trusted_comment(asset, version)),
-        Some("arke update signature"),
-    )
-    .map_err(|e| anyhow!("signing {}: {e}", file.display()))?;
-    // A key that isn't the one built into Arke would publish a release no Arke can update to.
-    let keys = arke_keys()?;
-    let checks = keys.iter().any(|key| {
-        std::fs::File::open(file)
-            .is_ok_and(|data| minisign::verify(key, &signature, data, true, false, false).is_ok())
-    });
-    ensure!(
-        checks,
-        "the signing key doesn't match the update keys in {UPDATE_KEYS_FILE}"
-    );
-    let path = root().join("dist").join(format!("{asset}.minisig"));
-    std::fs::write(&path, signature.to_string())
-        .with_context(|| format!("writing {}", path.display()))?;
-    Ok(path)
-}
-
-/// Whether `key` signs what Arke's update keys accept: signs a few bytes in memory and checks
-/// them. The release checks every file it signs too ([`sign`]); this answers before a release.
-fn check_key(key: &minisign::SecretKey) -> Result<()> {
-    const PROBE: &[u8] = b"arke update key check";
-    let signature = minisign::sign(
-        None,
-        key,
-        std::io::Cursor::new(PROBE),
-        Some("arke key check"),
-        None,
-    )
-    .map_err(|e| anyhow!("signing: {e}"))?;
-    let checks = arke_keys()?.iter().any(|public| {
-        minisign::verify(
-            public,
-            &signature,
-            std::io::Cursor::new(PROBE),
-            true,
-            false,
-            false,
-        )
-        .is_ok()
-    });
-    ensure!(
-        checks,
-        "the signing key doesn't match the update keys in {UPDATE_KEYS_FILE}"
-    );
-    Ok(())
-}
-
-/// `cargo xtask sign-check`: the CI secret against the keys built into Arke.
-fn cmd_sign_check() -> Result<()> {
-    check_key(&signing_key()?)?;
-    println!("MINISIGN_SECRET_KEY matches the update key built into Arke");
-    Ok(())
-}
-
-/// Where Arke's update public keys are (`KEYS`).
-const UPDATE_KEYS_FILE: &str = "crates/app/src/update_sig.rs";
-
-/// The update public keys built into Arke, read from its source.
-fn arke_keys() -> Result<Vec<minisign::PublicKey>> {
-    let source = std::fs::read_to_string(root().join(UPDATE_KEYS_FILE))
-        .with_context(|| format!("reading {UPDATE_KEYS_FILE}"))?;
-    let keys: Vec<minisign::PublicKey> = source
-        .split('"')
-        .filter(|part| part.starts_with("RW"))
-        .filter_map(|part| minisign::PublicKey::from_base64(part).ok())
-        .collect();
-    ensure!(
-        !keys.is_empty(),
-        "no update keys found in {UPDATE_KEYS_FILE}"
-    );
-    Ok(keys)
-}
-
 /// Release asset name of the notes in `lang`: the English release notes, or the changelog in
 /// another language (Arke shows the new version's part of it before updating).
 fn notes_asset(version: &str, lang: &str) -> String {
@@ -1113,9 +992,6 @@ fn missing_uploads(
             missing.push((file, name));
             continue;
         };
-        if name.ends_with(".minisig") {
-            continue;
-        }
         let bytes = std::fs::read(&file).with_context(|| format!("reading {}", file.display()))?;
         let digest = Sha256::digest(&bytes)
             .iter()
@@ -1132,10 +1008,10 @@ fn missing_uploads(
 }
 
 /// Publishes to GitHub Releases: creates the v<version> release (RC and nightly marked as
-/// pre-release) and uploads each exe with its .sha256 and .minisig, then the license texts. The
+/// pre-release) and uploads each exe with its .sha256, then the license texts. The
 /// page opens on the download table ([`download_table`]); a stable release also has the exes and
 /// installers under names without a version ([`make_latest_copies`]), each with its own .sha256
-/// and .minisig, for the README's links.
+/// and for the README's links.
 ///
 /// The release is a draft until every file is up, so a step that fails leaves nothing half
 /// published (0.13.0 was out without its fixed-name files, and the README's links were dead).
@@ -1155,8 +1031,6 @@ fn cmd_publish(args: &[String]) -> Result<()> {
         !args.iter().any(|a| a == "--fast"),
         "--fast builds are for trying on a device; publish builds the release profile"
     );
-    // Before creating the release: nothing goes out unsigned.
-    let key = signing_key()?;
     let (version, packaged) = if args.iter().any(|a| a == "--prebuilt") {
         prebuilt(args)?
     } else {
@@ -1184,10 +1058,8 @@ fn cmd_publish(args: &[String]) -> Result<()> {
             .file_name()
             .map_or_default(|n| n.to_string_lossy().into_owned());
         let sha = file.with_file_name(format!("{name}.sha256"));
-        let sig = sign(file, &name, &version, &key)?;
         uploads.push((file.clone(), name.clone()));
         uploads.push((sha, format!("{name}.sha256")));
-        uploads.push((sig, format!("{name}.minisig")));
     }
     for lang in LANGS {
         let file = if lang == "en" {
@@ -1196,9 +1068,7 @@ fn cmd_publish(args: &[String]) -> Result<()> {
             root().join(notes::changelog_file(lang))
         };
         let name = notes_asset(&version, lang);
-        let sig = sign(&file, &name, &version, &key)?;
         uploads.push((file, name.clone()));
-        uploads.push((sig, format!("{name}.minisig")));
     }
     uploads.push((root().join("dist").join(LICENSES), LICENSES.to_owned()));
     // Each Windows exe's symbols, for reading crash logs (#1356). Not signed: Arke never downloads
@@ -1328,10 +1198,9 @@ fn main() -> ExitCode {
         Some("licenses") => cmd_licenses(),
         Some("build") => cmd_build(rest).map(|_| ()),
         Some("publish") => cmd_publish(rest),
-        Some("sign-check") => cmd_sign_check(),
         Some("gpui-patches") => gpui_patches::run(&root(), rest),
         _ => Err(anyhow!(
-            "usage: cargo xtask <change|status|version|release-version|i18n|licenses|build|publish|sign-check|gpui-patches> ..."
+            "usage: cargo xtask <change|status|version|release-version|i18n|licenses|build|publish|gpui-patches> ..."
         )),
     };
     match result {
@@ -1389,7 +1258,7 @@ mod tests {
     #[test]
     fn publishing_again_uploads_what_is_missing() {
         let dir = tempfile::tempdir().unwrap();
-        let uploads: Vec<(PathBuf, String)> = ["a.exe", "a.exe.minisig", "b.exe", "c.exe"]
+        let uploads: Vec<(PathBuf, String)> = ["a.exe", "a.exe.sha256", "b.exe", "c.exe"]
             .into_iter()
             .map(|name| {
                 let file = dir.path().join(name);
@@ -1400,7 +1269,7 @@ mod tests {
         let (hash, _) = write_sha256(&dir.path().join("a.exe")).unwrap();
         let mut assets = serde_json::json!([
             { "name": "a.exe", "state": "uploaded", "digest": format!("sha256:{hash}") },
-            { "name": "a.exe.minisig", "state": "uploaded", "digest": "sha256:other" },
+            { "name": "a.exe.sha256", "state": "uploaded", "digest": "sha256:other" },
             // An upload that was cut off.
             { "name": "b.exe", "state": "starter", "digest": null },
         ]);
@@ -1704,57 +1573,8 @@ mod tests {
         assert_eq!(arke_keys().unwrap().len(), 1);
     }
 
-    /// A key Arke doesn't know stops the release before anything is uploaded.
-    #[test]
-    fn signing_with_another_key_stops_the_release() {
-        let pair = minisign::KeyPair::generate_unencrypted_keypair().unwrap();
-        let file = std::env::temp_dir().join(format!("xtask-sign-{}.txt", std::process::id()));
-        std::fs::write(&file, "notes").unwrap();
-        let signed = sign(&file, "arke-0.0.1-notes.md", "0.0.1", &pair.sk);
-        let _ = std::fs::remove_file(&file);
-        let err = signed.unwrap_err().to_string();
-        assert!(err.contains("doesn't match"), "{err}");
-        assert!(!root().join("dist/arke-0.0.1-notes.md.minisig").exists());
-    }
-
-    /// An unencrypted key saved as text and read back (the repository secret) signs what its
-    /// public key accepts, whole file or key line alone. Through `into_secret_key` it was
-    /// refused as "Wrong password for that key".
-    #[test]
-    fn an_unencrypted_key_reads_back_from_its_text() {
-        let pair = minisign::KeyPair::generate_unencrypted_keypair().unwrap();
-        let text = pair.sk.to_box(None).unwrap().to_string();
-        let line = text.lines().nth(1).unwrap().to_owned();
-        for text in [text, line] {
-            let key = secret_key_from(&text).unwrap();
-            let signature =
-                minisign::sign(None, &key, std::io::Cursor::new(b"x"), None, None).unwrap();
-            minisign::verify(
-                &pair.pk,
-                &signature,
-                std::io::Cursor::new(b"x"),
-                true,
-                false,
-                false,
-            )
-            .unwrap();
-        }
-    }
-
-    /// The check before a release tells a key Arke doesn't know from one it does.
-    #[test]
-    fn key_check_needs_the_key_arke_has() {
-        let pair = minisign::KeyPair::generate_unencrypted_keypair().unwrap();
-        let err = check_key(&pair.sk).unwrap_err().to_string();
-        assert!(err.contains("doesn't match"), "{err}");
-    }
-
     #[test]
     fn notes_have_an_asset_per_language() {
         assert_eq!(notes_asset("0.9.0", "en"), "arke-0.9.0-notes.md");
-        assert_eq!(
-            trusted_comment("arke-0.9.0.exe", "0.9.0"),
-            "file:arke-0.9.0.exe version:0.9.0"
-        );
     }
 }
