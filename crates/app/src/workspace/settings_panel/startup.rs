@@ -8,7 +8,7 @@ use std::borrow::Cow;
 use gpui::{AnyElement, App, Context, div, prelude::*};
 use rust_i18n::t;
 
-use super::rows::{card, choice, needs, sub_row, sub_row_with, switch, switch_usable};
+use super::rows::{card, choice, sub_row, sub_row_with, switch, switch_usable};
 use super::{Page, SettingsPanel};
 use crate::assets::Icon;
 use crate::settings::{Settings, StartLocation};
@@ -26,20 +26,15 @@ pub(in crate::workspace) const START_MENU_TITLE: &str = if cfg!(windows) {
     "settings.start_menu_linux"
 };
 
-/// `row`, dimmed in a portable copy.
-fn unless_portable(row: AnyElement) -> AnyElement {
-    needs(!crate::paths::is_portable(), row)
-}
-
 pub(super) fn autostart(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
-    unless_portable(card(
+    card(
         Icon::Bolt,
         t!(AUTOSTART_TITLE),
         Some(t!("settings.autostart_desc")),
         switch("autostart", p.s.autostart, |st| {
             st.autostart = !st.autostart;
         }),
-    ))
+    )
 }
 
 pub(super) fn tray_icon(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
@@ -132,11 +127,7 @@ pub(super) fn takeover(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElem
     // Greyed with its choice kept while Arke doesn't stay in the background (#2233): it can't
     // answer then, so nothing is registered, and the lines below have nothing to say.
     let usable = p.s.keep_running;
-    // A portable copy never opens folders in Arke, whatever its settings file says (one copied
-    // from a copy that wasn't portable may say on): shown off, so the dimmed switch never looks
-    // on with no way to turn it off.
-    let portable = crate::paths::is_portable();
-    let active = p.s.folders_open_in_arke() && !portable;
+    let active = p.s.folders_open_in_arke();
     let row = card(
         Icon::Folder,
         t!("settings.takeover"),
@@ -147,14 +138,14 @@ pub(super) fn takeover(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElem
         }),
         switch_usable(
             "takeover",
-            p.s.open_folders_in_arke && !portable,
+            p.s.open_folders_in_arke,
             usable,
             |st| {
                 st.open_folders_in_arke = !st.open_folders_in_arke;
             },
         ),
     );
-    unless_portable(icon_line(
+    icon_line(
         admin_line(row, active, cx),
         active && p.panel.direct_launch,
     ))
@@ -210,7 +201,7 @@ fn admin_line(row: AnyElement, on: bool, cx: &App) -> AnyElement {
 pub(super) fn win_e(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
     // Greyed with its choice kept while Arke doesn't stay in the background (#2233).
     let usable = p.s.keep_running;
-    unless_portable(sub_row_with(
+    sub_row_with(
         t!("settings.win_e"),
         Some(if usable {
             t!("settings.win_e_desc")
@@ -221,7 +212,7 @@ pub(super) fn win_e(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement 
         // (#34). The choice is kept for when folders open in Arke again.
         switch_usable(
             "win-e",
-            p.s.win_e_opens_arke && p.s.open_folders_in_arke && !crate::paths::is_portable(),
+            p.s.win_e_opens_arke && p.s.open_folders_in_arke,
             usable,
             |st| {
                 st.win_e_opens_arke = !(st.win_e_opens_arke && st.open_folders_in_arke);
@@ -231,12 +222,12 @@ pub(super) fn win_e(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement 
                 }
             },
         ),
-    ))
+    )
 }
 
 /// The Start menu shortcut; not shown for an installed copy, whose installer made one.
 pub(super) fn start_menu(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
-    unless_portable(card(
+    card(
         Icon::WindowStart,
         t!(START_MENU_TITLE),
         None,
@@ -244,5 +235,5 @@ pub(super) fn start_menu(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyEle
             st.start_menu = !st.start_menu;
             st.start_menu_offered = true;
         }),
-    ))
+    )
 }

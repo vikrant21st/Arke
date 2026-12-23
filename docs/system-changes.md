@@ -4,20 +4,14 @@ Nothing unless you ask. This page lists what each choice changes and how it is u
 
 ## Files and shortcuts
 
-- Settings live in `%APPDATA%\Arke`; the search index, the log and downloaded updates in
-  `%LOCALAPPDATA%\Arke`, and so do the names and icons of the items other programs had in the last
+- Settings, the search index, the log and downloaded updates live in a `data` folder next to
+  `arke.exe`, and so do the names and icons of the items other programs had in the last
   context menus, without names of files. Nothing is kept of those while "Remember folders you visit" is
   off.
 - "Start when I sign in to Windows" is a shortcut in your Startup folder, and "Show Arke in the Start
   menu" one in your Start menu folder.
 - Passwords for SFTP, WebDAV and FTP locations go to Windows Credential Manager, and only when you tick
   "Remember".
-
-## The installer
-
-The installer, if you use it, adds the uninstall entry Windows lists in Settings › Apps, for your
-account, or for all users when you install it there. Only an all-users install asks for administrator
-approval; it also writes the COM class described below.
 
 ## The search service
 

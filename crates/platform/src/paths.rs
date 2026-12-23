@@ -17,12 +17,12 @@
 //! access after the first call (see below), so it is safe to call from any thread. Callers that
 //! must stay out of the real profile in tests (`cfg!(test)`) check that themselves.
 //!
-//! **Portable mode** (#345): when a file named `portable` or a folder named `data` sits next to
-//! Arke's executable, every file above (the roaming, local and cache ones) goes in that `data`
-//! folder instead, side by side, and the variables are not looked at. That is found once per
-//! process (a look at two names in the executable's folder, on the first call), since it doesn't
-//! move while it runs. [`portable_dir`] says whether it is on; what else portable mode turns off
-//! is the app's to decide.
+//! **Portable mode**: on Windows, roaming, local and cache always live under a `data` folder next to
+//! the executable (created on first use). Elsewhere, when a file named `portable` or a folder
+//! named `data` sits next to the executable, every file above goes in that `data` folder instead,
+//! side by side, and the variables are not looked at. That is found once per process on the first
+//! call. [`portable_dir`] says whether it is on; what else portable mode turns off is the app's to
+//! decide.
 
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -130,6 +130,21 @@ const PORTABLE_MARKERS: [&str; 2] = ["portable", "portable.txt"];
 
 /// The `data` folder next to `arke.exe` when this copy is portable, `None` otherwise. Found on
 /// the first call.
+#[cfg(windows)]
+pub fn portable_dir() -> Option<&'static Path> {
+    static PORTABLE: OnceLock<PathBuf> = OnceLock::new();
+    Some(PORTABLE.get_or_init(|| {
+        let exe = std::env::current_exe().expect("current_exe");
+        let data = exe
+            .parent()
+            .expect("executable directory")
+            .join(PORTABLE_DATA_DIR);
+        std::fs::create_dir_all(&data).expect("create portable data directory");
+        data
+    }))
+}
+
+#[cfg(not(windows))]
 pub fn portable_dir() -> Option<&'static Path> {
     static PORTABLE: OnceLock<Option<PathBuf>> = OnceLock::new();
     PORTABLE
@@ -141,6 +156,12 @@ pub fn portable_dir() -> Option<&'static Path> {
 }
 
 /// Whether this copy of Arke keeps its files next to its exe.
+#[cfg(windows)]
+pub fn is_portable() -> bool {
+    true
+}
+
+#[cfg(not(windows))]
 pub fn is_portable() -> bool {
     portable_dir().is_some()
 }

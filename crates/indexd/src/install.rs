@@ -18,7 +18,6 @@ use crate::sec::{SecurityDescriptor, is_plain_sid};
 use arke_core::wide;
 use windows::Win32::Foundation::{ERROR_SERVICE_DOES_NOT_EXIST, ERROR_SERVICE_NOT_ACTIVE, HANDLE};
 use windows::Win32::Security::DACL_SECURITY_INFORMATION;
-use windows::Win32::System::Com::CoTaskMemFree;
 use windows::Win32::System::Services::{
     ChangeServiceConfig2W, ChangeServiceConfigW, ControlService, CreateServiceW, DeleteService,
     ENUM_SERVICE_TYPE, OpenSCManagerW, OpenServiceW, QUERY_SERVICE_CONFIGW, QueryServiceConfigW,
@@ -30,7 +29,6 @@ use windows::Win32::System::Services::{
     SERVICE_WIN32_OWN_PROCESS, SetServiceObjectSecurity,
 };
 use windows::Win32::System::Threading::{OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject};
-use windows::Win32::UI::Shell::{FOLDERID_ProgramFiles, KNOWN_FOLDER_FLAG, SHGetKnownFolderPath};
 use windows::core::{Owned, PCWSTR, PWSTR};
 
 const DISPLAY_NAME: &str = "Arke Index";
@@ -61,9 +59,6 @@ pub(crate) enum InstallError {
         /// The rejected value.
         user: String,
     },
-    /// The Program Files folder could not be located.
-    #[error("cannot find Program Files")]
-    NoProgramFiles,
     /// The service control manager could not be opened.
     #[error("{source}")]
     Manager {
@@ -180,17 +175,10 @@ pub(crate) enum InstallError {
     },
 }
 
-/// `%ProgramFiles%\Arke\arke-indexd.exe`. The location comes from the system, not environment
-/// variables: users can change those and point a SYSTEM service at their own folder.
+/// The service binary beside the portable `arke.exe` (`<exe_dir>/arke-indexd.exe`).
 pub(crate) fn install_path() -> Option<PathBuf> {
-    // SAFETY: the string is allocated by the system and freed with CoTaskMemFree below.
-    let raw =
-        unsafe { SHGetKnownFolderPath(&FOLDERID_ProgramFiles, KNOWN_FOLDER_FLAG(0), None) }.ok()?;
-    // SAFETY: raw is a valid NUL-terminated string.
-    let dir = unsafe { raw.to_string() }.ok();
-    // SAFETY: raw was allocated by SHGetKnownFolderPath.
-    unsafe { CoTaskMemFree(Some(raw.0.cast())) };
-    Some(PathBuf::from(dir?).join("Arke").join("arke-indexd.exe"))
+    let exe = std::env::current_exe().ok()?;
+    Some(exe.parent()?.join("arke-indexd.exe"))
 }
 
 fn manager(access: u32) -> Result<Handle, InstallError> {
@@ -372,7 +360,9 @@ pub(crate) fn install(user: &str) -> Result<(), InstallError> {
             user: user.to_string(),
         });
     }
-    let target = install_path().ok_or(InstallError::NoProgramFiles)?;
+    let target = install_path().ok_or_else(|| InstallError::CurrentExe {
+        source: std::io::Error::new(std::io::ErrorKind::NotFound, "current_exe"),
+    })?;
     let manager = manager(SC_MANAGER_CONNECT | SC_MANAGER_CREATE_SERVICE)?;
     let existing = open(&manager)?;
     let mut allowed = existing.as_ref().map_or_default(allowed_users);
@@ -597,9 +587,12 @@ mod tests {
     }
 
     #[test]
-    fn installs_under_program_files() {
+    fn install_path_beside_current_exe() {
         let p = install_path().unwrap();
-        assert!(p.ends_with(r"Arke\arke-indexd.exe"));
-        assert!(p.starts_with(std::env::var("ProgramFiles").unwrap()));
+        assert!(p.ends_with("arke-indexd.exe"));
+        assert_eq!(
+            p.parent(),
+            std::env::current_exe().ok().and_then(|e| e.parent().map(std::path::Path::to_path_buf))
+        );
     }
 }

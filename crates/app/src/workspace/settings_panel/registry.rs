@@ -511,13 +511,6 @@ fn command_words(line: &str) -> Cow<'static, str> {
 pub(super) static ROWS: &[Row] = &[
     // General.
     Row::new(
-        (P::General, G::GeneralNote, 10),
-        "portable-general",
-        "settings.portable",
-        general::portable_note,
-    )
-    .when(|_| crate::paths::is_portable()),
-    Row::new(
         (P::General, G::GeneralTop, 10),
         "language",
         "settings.language",
@@ -535,6 +528,7 @@ pub(super) static ROWS: &[Row] = &[
         startup::AUTOSTART_TITLE,
         startup::autostart,
     )
+    .when(|_| !crate::paths::is_portable())
     .windows()
     .holds(on_off!(autostart)),
     Row::new(
@@ -1328,18 +1322,12 @@ pub(super) static ROWS: &[Row] = &[
     .holds(Holds::UserData),
     // Integration.
     Row::new(
-        (P::Integration, G::IntegrationNote, 10),
-        "portable-integration",
-        "settings.portable",
-        general::portable_note,
-    )
-    .when(|_| crate::paths::is_portable()),
-    Row::new(
         (P::Integration, G::WindowsShell, 10),
         "takeover",
         "settings.takeover",
         startup::takeover,
     )
+    .when(|_| !crate::paths::is_portable())
     .words(&["file explorer", "default"])
     .windows()
     .holds(on_off!(open_folders_in_arke)),
@@ -1351,8 +1339,7 @@ pub(super) static ROWS: &[Row] = &[
     )
     .sub()
     .windows()
-    // A key and an icon only Windows has.
-    .when(|_| cfg!(windows))
+    .when(|_| cfg!(windows) && !crate::paths::is_portable())
     .holds(on_off!(win_e_opens_arke)),
     Row::new(
         (P::Integration, G::WindowsShell, 30),
@@ -1360,8 +1347,7 @@ pub(super) static ROWS: &[Row] = &[
         startup::START_MENU_TITLE,
         startup::start_menu,
     )
-    // The installer made its own shortcut; Arke's would only duplicate it.
-    .when(|_| !crate::update::installed_by_setup())
+    .when(|_| !crate::paths::is_portable())
     .windows()
     .holds(on_off!(start_menu)),
     Row::new(
@@ -1453,7 +1439,6 @@ pub(super) static ROWS: &[Row] = &[
         "uninstall.title",
         about::uninstall,
     )
-    // A portable copy has nothing to uninstall: deleting its folder removes it (#345).
     .when(|_| cfg!(windows) && !crate::paths::is_portable()),
 ];
 

@@ -10,9 +10,6 @@
 //!   the line.
 //! - **The changelogs.** Release notes are written in `arke_notes::LANGS` only. They have to be
 //!   languages of the list.
-//! - **The installer.** Inno Setup has the languages of its own translation files
-//!   (`installer/arke.iss`), each added only when this Inno Setup has the file. Each is named as
-//!   a language of the list, as its code in lower case without the dash (`zhtw`, `ptbr`).
 //! - **The Windows Explorer menu words, the access letters of each menu row** are texts, not
 //!   places: they are in `locales/menus.yml` and checked with the menus' table by the app's
 //!   `access_tests`.
@@ -35,7 +32,6 @@ pub(super) fn problems(root: &Path) -> Result<Vec<String>> {
     readmes(root, &mut found);
     typos(root, &mut found)?;
     changelogs(&mut found);
-    installer(root, &mut found)?;
     Ok(found)
 }
 
@@ -155,34 +151,13 @@ fn changelogs(found: &mut Vec<String>) {
     }
 }
 
-fn installer(root: &Path, found: &mut Vec<String>) -> Result<()> {
-    let text = read(root, "installer/arke.iss")?;
-    let mut in_languages = false;
-    for line in text.lines() {
-        if line.starts_with('[') {
-            in_languages = line.trim() == "[Languages]";
-        } else if in_languages && let Some(rest) = line.strip_prefix("Name: \"") {
-            let name = rest.split('"').next().unwrap_or_default();
-            let known = LANGS
-                .iter()
-                .any(|lang| lang.code.to_ascii_lowercase().replace('-', "") == name);
-            if !known {
-                found.push(format!(
-                    "installer/arke.iss: language {name} is not one of the list"
-                ));
-            }
-        }
-    }
-    Ok(())
-}
-
 #[cfg(test)]
 #[expect(clippy::unwrap_used, reason = "a failing test should stop right there")]
 mod tests {
     use super::*;
 
     /// A tree with just the files this reads, in the shape the repository has them.
-    fn tree(readme_line: &str, typos: &str, iss: &str) -> tempfile::TempDir {
+    fn tree(readme_line: &str, typos: &str) -> tempfile::TempDir {
         let dir = tempfile::tempdir().unwrap();
         let write = |name: &str, text: &str| std::fs::write(dir.path().join(name), text).unwrap();
         for lang in LANGS.iter().filter(|lang| lang.readme) {
@@ -190,8 +165,6 @@ mod tests {
             write(&readme_name(lang.code), &own);
         }
         write(".typos.toml", typos);
-        std::fs::create_dir_all(dir.path().join("installer")).unwrap();
-        write("installer/arke.iss", iss);
         dir
     }
 
@@ -225,8 +198,7 @@ mod tests {
 
     #[test]
     fn a_tree_that_follows_the_list_has_no_problems() {
-        let iss = "[Languages]\nName: \"en\"; x\n[Messages]\n";
-        let dir = tree(&line(), &typos_rule(), iss);
+        let dir = tree(&line(), &typos_rule());
         assert_eq!(problems(dir.path()).unwrap(), Vec::<String>::new());
     }
 
@@ -234,18 +206,12 @@ mod tests {
     fn names_the_place_that_lacks_a_language() {
         if LANGS.len() > 1 {
             let typos = typos_rule().replace("|th", "");
-            let dir = tree(&line(), &typos, "[Languages]\nName: \"klingon\"; x\n");
+            let dir = tree(&line(), &typos);
             let found = problems(dir.path()).unwrap();
             let has = |start: &str| found.iter().any(|p| p.contains(start));
             assert!(has(".typos.toml: th should be"), "{found:?}");
-            assert!(has("language klingon"), "{found:?}");
         }
-        let dir = tree(&line(), &typos_rule(), "[Languages]\nName: \"klingon\"; x\n");
-        let found = problems(dir.path()).unwrap();
-        assert!(
-            found.iter().any(|p| p.contains("language klingon")),
-            "{found:?}"
-        );
+        let dir = tree(&line(), &typos_rule());
         if LANGS.iter().filter(|lang| lang.readme).count() > 1 {
             // A README whose language line lost its separators.
             let first = LANGS.iter().find(|lang| lang.readme).unwrap();

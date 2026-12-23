@@ -31,7 +31,6 @@ GPU-rendered, written in Rust, one small exe.</p>
 
 | | x64 | ARM64 |
 | --- | --- | --- |
-| **Installer** | [arke-setup.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-setup.exe) | [arke-arm64-setup.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-arm64-setup.exe) |
 | **Portable** | [arke.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke.exe) | [arke-arm64.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-arm64.exe) |
 
 Not sure which one? Most PCs are x64. Needs Windows 10 version 1809, Windows Server 2019 or later.
@@ -179,10 +178,10 @@ network); using it, including inside a company, carries none.
 <details>
 <summary><b>What does it change on my system, and how do I remove it?</b></summary>
 
-Nothing unless you ask. The installer, the optional search service and the optional "Open folders in
-Arke" setting write to the registry, and each is undone when you remove it or turn it off.
-[What Arke changes on your system](docs/system-changes.md) lists every key and file. Settings › About
-and updates › **Remove Arke from this PC** removes it all.
+Nothing unless you ask. The optional search service and the optional "Open folders in Arke" setting
+write to the registry, and each is undone when you remove it or turn it off. Arke's own files live in
+a `data` folder next to `arke.exe`. [What Arke changes on your system](docs/system-changes.md) lists
+every key and file.
 
 </details>
 
