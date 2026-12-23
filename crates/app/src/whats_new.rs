@@ -1,7 +1,7 @@
 //! What's new: which release notes to show, and when.
 //!
-//! The notes come from the changelogs built into the exe (`CHANGELOG.md`, `.zh-TW.md`,
-//! `.zh-CN.md`), in the UI language, so the page works offline and matches this build exactly. An
+//! The notes come from the changelog built into the exe (`CHANGELOG.md`), so the page works
+//! offline and matches this build exactly. An
 //! RC or nightly build also carries its pending changesets (`build.rs`), since its changes aren't in
 //! the changelogs yet.
 //!
@@ -26,20 +26,10 @@ pub(crate) use notes::{Block, Highlight, Release};
 use crate::build_info::{self, Channel};
 
 /// The changelogs by language, packed (`texts.rs`).
-const CHANGELOGS: [(&str, &[u8]); 3] = [
-    (
-        "en",
-        include_bytes!(concat!(env!("OUT_DIR"), "/CHANGELOG.md.z")),
-    ),
-    (
-        "zh-TW",
-        include_bytes!(concat!(env!("OUT_DIR"), "/CHANGELOG.zh-TW.md.z")),
-    ),
-    (
-        "zh-CN",
-        include_bytes!(concat!(env!("OUT_DIR"), "/CHANGELOG.zh-CN.md.z")),
-    ),
-];
+const CHANGELOGS: [(&str, &[u8]); 1] = [(
+    "en",
+    include_bytes!(concat!(env!("OUT_DIR"), "/CHANGELOG.md.z")),
+)];
 
 /// Changesets of an RC or nightly build, separated by U+001E lines; empty otherwise.
 const PENDING: &str = include_str!(concat!(env!("OUT_DIR"), "/pending_changesets.txt"));
@@ -116,11 +106,7 @@ pub(crate) fn set_changelog_for_test(md: Option<&str>) {
 
 /// Language of the notes for the current UI language.
 pub(crate) fn notes_lang() -> &'static str {
-    match rust_i18n::locale().as_ref() {
-        "zh-TW" => "zh-TW",
-        "zh-CN" => "zh-CN",
-        _ => "en",
-    }
+    "en"
 }
 
 /// Released versions in `lang`, newest first.
@@ -482,7 +468,7 @@ mod tests {
     #[test]
     fn an_rc_carries_its_pending_changesets_in_the_ui_language() {
         let pending = "---\ndefault: minor\n---\n\nA feature\n\n<!-- zh-TW -->\n新功能一\n\n<!-- zh-CN -->\n新功能一\n\u{0a}\u{1e}\n---\ndefault: patch\n---\n\nA fix\n";
-        let r = pending_release(pending, "0.4.0-rc.1", "zh-TW").unwrap();
+        let r = pending_release(pending, "0.4.0-rc.1", "en").unwrap();
         assert_eq!(r.version, "0.4.0-rc.1");
         assert_eq!(
             r.blocks,
@@ -612,14 +598,6 @@ mod tests {
     #[test]
     fn the_changelog_comes_from_the_release_only_for_translated_languages() {
         let asset = |lang| localized_changelog_asset(lang, "0.9.0");
-        assert_eq!(
-            asset("zh-TW").as_deref(),
-            Some("arke-0.9.0-changelog.zh-TW.md")
-        );
-        assert_eq!(
-            asset("zh-CN").as_deref(),
-            Some("arke-0.9.0-changelog.zh-CN.md")
-        );
         assert_eq!(asset("en"), None);
     }
 

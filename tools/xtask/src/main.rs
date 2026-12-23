@@ -2147,10 +2147,6 @@ mod tests {
     fn notes_have_an_asset_per_language() {
         assert_eq!(notes_asset("0.9.0", "en"), "arke-0.9.0-notes.md");
         assert_eq!(
-            notes_asset("0.9.0", "zh-TW"),
-            "arke-0.9.0-changelog.zh-TW.md"
-        );
-        assert_eq!(
             trusted_comment("arke-0.9.0.exe", "0.9.0"),
             "file:arke-0.9.0.exe version:0.9.0"
         );

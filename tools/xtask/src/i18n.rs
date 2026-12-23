@@ -958,7 +958,7 @@ a.two:
     /// in it. Each of them is a language of the list.
     #[test]
     fn the_changelogs_languages_are_languages_of_the_list() {
-        assert_eq!(arke_notes::LANGS, ["en", "zh-TW", "zh-CN"]);
+        assert_eq!(arke_notes::LANGS, ["en"]);
         for code in arke_notes::LANGS {
             assert!(arke_lang::find(code).is_some(), "{code}");
         }

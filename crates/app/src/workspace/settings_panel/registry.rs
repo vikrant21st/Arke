@@ -523,6 +523,7 @@ pub(super) static ROWS: &[Row] = &[
         "settings.language",
         general::language,
     )
+    .when(|_| arke_lang::LANGS.len() > 1)
     .words(&["locale", "translation"])
     .holds(plain!(language, |s| label_of(
         &general::language_options(),
