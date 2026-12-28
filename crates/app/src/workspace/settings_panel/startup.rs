@@ -136,19 +136,11 @@ pub(super) fn takeover(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElem
         } else {
             t!("settings.needs_keep_running")
         }),
-        switch_usable(
-            "takeover",
-            p.s.open_folders_in_arke,
-            usable,
-            |st| {
-                st.open_folders_in_arke = !st.open_folders_in_arke;
-            },
-        ),
+        switch_usable("takeover", p.s.open_folders_in_arke, usable, |st| {
+            st.open_folders_in_arke = !st.open_folders_in_arke;
+        }),
     );
-    icon_line(
-        admin_line(row, active, cx),
-        active && p.panel.direct_launch,
-    ))
+    icon_line(admin_line(row, active, cx), active && p.panel.direct_launch)
 }
 
 /// `row` with the line about the taskbar's File Explorer icon under it, where Windows sends that

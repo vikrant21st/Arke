@@ -111,4 +111,3 @@ fn linux_icons(tree: &usvg::Tree) {
         image.write_png(file).expect("write PNG");
     }
 }
-

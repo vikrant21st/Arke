@@ -1321,7 +1321,7 @@ mod tests {
         assert!(table.contains("[arke-0.12.0.exe](https://github.com/Koimsurai/Arke/releases/download/v0.12.0/arke-0.12.0.exe)"));
     }
 
-        fn new_versions_go_on_top_of_each_changelog() {
+    fn new_versions_go_on_top_of_each_changelog() {
         let entry = "## 0.4.0 (2026-11-20)
 
 ### 新功能

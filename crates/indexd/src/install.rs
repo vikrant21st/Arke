@@ -592,7 +592,9 @@ mod tests {
         assert!(p.ends_with("arke-indexd.exe"));
         assert_eq!(
             p.parent(),
-            std::env::current_exe().ok().and_then(|e| e.parent().map(std::path::Path::to_path_buf))
+            std::env::current_exe()
+                .ok()
+                .and_then(|e| e.parent().map(std::path::Path::to_path_buf))
         );
     }
 }

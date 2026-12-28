@@ -12,10 +12,10 @@ pub(crate) struct DirectLaunchForTest(pub(crate) bool);
 impl gpui::Global for DirectLaunchForTest {}
 
 pub(crate) use super::unported::takeover::{
-    DirectLaunchWatch, KeyHook, ShowInFolder, Watcher, admin_programs_status,
-    catch_show_in_folder, describe_registration, fix_admin_programs, follow_registration,
-    forward_until_idle, is_server_start_arg, key_skips_handler, key_skips_handler_details,
-    registration_allowed, restore_cli, serve, set_key_wanted,
+    DirectLaunchWatch, KeyHook, ShowInFolder, Watcher, admin_programs_status, catch_show_in_folder,
+    describe_registration, fix_admin_programs, follow_registration, forward_until_idle,
+    is_server_start_arg, key_skips_handler, key_skips_handler_details, registration_allowed,
+    restore_cli, serve, set_key_wanted,
 };
 
 pub(crate) const fn give_back_on_quit(

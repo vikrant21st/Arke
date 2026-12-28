@@ -2032,7 +2032,7 @@ mod tests {
             exe_name: String::new(),
             size: 0,
             sha_url: None,
-                notes: String::new(),
+            notes: String::new(),
             page: String::new(),
         };
         for state in [
@@ -2306,11 +2306,7 @@ mod tests {
         let tarball =
             pick_for(json, Channel::Stable, &v("0.13.0"), "-linux-x86_64.tar.gz").unwrap();
         assert_eq!(
-            (
-                tarball.exe_url.as_str(),
-                tarball.sha_url.as_deref(),
-                ""
-            ),
+            (tarball.exe_url.as_str(), tarball.sha_url.as_deref(), ""),
             ("t", Some("ts"), "t.minisig")
         );
         // A release from before the Linux tarballs has nothing for a Linux copy.
@@ -2848,9 +2844,13 @@ mod tests {
         let renamed = {
             let file = dir.join("arke-2.0.0.exe");
             std::fs::write(&file, b"new arke").unwrap();
-            std::fs::write(checksum_path(&file), crate::update_sig::tests::sha256_line(b"new arke", "arke-0.9.0.exe")).unwrap();
+            std::fs::write(
+                checksum_path(&file),
+                crate::update_sig::tests::sha256_line(b"new arke", "arke-0.9.0.exe"),
+            )
+            .unwrap();
             file
-        }
+        };
         assert!(check_download_with(&renamed, ".exe", &verify).is_err());
         assert!(gone(&renamed));
         // Not a download of this copy's kind.

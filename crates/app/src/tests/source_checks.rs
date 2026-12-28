@@ -1235,15 +1235,9 @@ const SHARED_STATE: &[(&str, &str)] = &[
         "platform/windows.rs UI_THREAD",
         "the UI thread's handle for the stall log's CPU reading; set once, never drawn",
     ),
-    (
-        "COM server idle timer; never drawn",
-    ),
-    (
-        "COM server worker's queue; never drawn",
-    ),
-    (
-        "COM server start time; never drawn",
-    ),
+    ("COM server idle timer; never drawn",),
+    ("COM server worker's queue; never drawn",),
+    ("COM server start time; never drawn",),
     (
         "platform/windows/remote_clip.rs FORMATS",
         "clipboard format ids, registered once",
@@ -2103,9 +2097,7 @@ const MOVE_LATER_AT_MOST: usize = 0;
 /// Every `*_for_test` function outside test files, keyed `crate/path name`, with why the test
 /// can't use the window instead.
 const TEST_HOOKS: &[(&str, &str)] = &[
-    (
-        SETS_UP,
-    ),
+    (SETS_UP,),
     ("app/explorer/elevate.rs run_elevated_for_test", INSIDE),
     ("app/resident.rs gpu_release_for_test", INSIDE),
     ("app/shell_host/away.rs steps_for_test", INSIDE),

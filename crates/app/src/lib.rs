@@ -400,7 +400,7 @@ fn app_main(mut args: Args) {
     if platform::sys::too_old_for_windows() {
         log::error!("this Windows is too old for Arke's windows");
         if !args.background && !args.embedding {
-            eprintln!("{}" , rust_i18n::t!("start.too_old"));
+            eprintln!("{}", rust_i18n::t!("start.too_old"));
         }
         crashlog::flush(Duration::from_millis(200));
         return;
@@ -629,8 +629,7 @@ fn app_main(mut args: Args) {
         }
         // The shell registration follows the setting in every process that is running, resident
         // or not; only the resident Arke decides whether the folder verbs call it.
-        if bench.is_none() {
-        }
+        if bench.is_none() {}
         if bench.is_none() {
             follow_jump_list(&store, cx);
             follow_menu_learning(&store, cx);

@@ -74,14 +74,7 @@ mod tests {
     #[test]
     fn maps_system_locales_to_ui_languages() {
         for en in [
-            "en-US",
-            "EN-us",
-            "",
-            "zh-TW",
-            "de-DE",
-            "ja-JP",
-            "fr-FR",
-            "nl-NL",
+            "en-US", "EN-us", "", "zh-TW", "de-DE", "ja-JP", "fr-FR", "nl-NL",
         ] {
             assert_eq!(locale_for(en), "en", "{en}");
         }

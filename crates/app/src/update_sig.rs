@@ -31,13 +31,11 @@ pub(crate) fn verify_with(data: &[u8], sha256_line: &str, asset: &str) -> Result
     if !name.eq_ignore_ascii_case(asset) {
         return Err(SigError::Mismatch);
     }
-    let got = Sha256::digest(data)
-        .iter()
-        .fold(String::new(), |mut s, b| {
-            use std::fmt::Write as _;
-            let _ = write!(s, "{b:02x}");
-            s
-        });
+    let got = Sha256::digest(data).iter().fold(String::new(), |mut s, b| {
+        use std::fmt::Write as _;
+        let _ = write!(s, "{b:02x}");
+        s
+    });
     if got == hash {
         Ok(())
     } else {
@@ -59,14 +57,12 @@ fn parse_sha256_line(line: &str) -> Option<(String, String)> {
 pub(crate) mod tests {
     use super::*;
 
-  pub(crate) fn sha256_line(data: &[u8], asset: &str) -> String {
-        let hash = Sha256::digest(data)
-            .iter()
-            .fold(String::new(), |mut s, b| {
-                use std::fmt::Write as _;
-                let _ = write!(s, "{b:02x}");
-                s
-            });
+    pub(crate) fn sha256_line(data: &[u8], asset: &str) -> String {
+        let hash = Sha256::digest(data).iter().fold(String::new(), |mut s, b| {
+            use std::fmt::Write as _;
+            let _ = write!(s, "{b:02x}");
+            s
+        });
         format!("{hash}  {asset}\n")
     }
 
@@ -80,12 +76,18 @@ pub(crate) mod tests {
     #[test]
     fn wrong_bytes_fail() {
         let line = sha256_line(b"a", "arke-0.9.0.exe");
-        assert_eq!(verify(b"b", &line, "arke-0.9.0.exe", "0.9.0"), Err(SigError::Invalid));
+        assert_eq!(
+            verify(b"b", &line, "arke-0.9.0.exe", "0.9.0"),
+            Err(SigError::Invalid)
+        );
     }
 
     #[test]
     fn wrong_asset_name_fails() {
         let line = sha256_line(b"x", "arke-0.9.0.exe");
-        assert_eq!(verify(b"x", &line, "other.exe", "0.9.0"), Err(SigError::Mismatch));
+        assert_eq!(
+            verify(b"x", &line, "other.exe", "0.9.0"),
+            Err(SigError::Mismatch)
+        );
     }
 }

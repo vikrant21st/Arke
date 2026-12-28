@@ -77,9 +77,9 @@ pub fn run(args: Vec<String>, prefix: Option<&'static str>) -> ExitCode {
                 Err(err) => fail(&format!("not started by the service manager: {err}")),
             }
         }
-        "install" | "uninstall" => fail(
-            "the index service cannot be installed or removed in portable mode",
-        ),
+        "install" | "uninstall" => {
+            fail("the index service cannot be installed or removed in portable mode")
+        }
         "console" => {
             env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info"))
                 .init();
