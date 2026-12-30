@@ -6,7 +6,6 @@ use rust_i18n::t;
 
 use super::{MenuCommand, MenuEntry};
 use crate::shell::Access;
-
 /// Whether `locale` writes the key after the text, as `(C)`, not under a letter of it: the
 /// `keys` of its entry in `arke_lang` (`zh-HK` is Chinese, as the setting's `ARKE_LANG` may say).
 pub(super) fn writes_key_after(locale: &str) -> bool {
@@ -47,16 +46,9 @@ pub(super) fn own_access(name: &str, label: &str, skip: Option<&str>) -> Option<
     access_in(&rust_i18n::locale(), name, label, skip)
 }
 
-/// The `access.*` key that holds row `name`'s letter. The rows naming the system's file manager
-/// take File Explorer's X on Windows, a letter of "Explorer"; on Linux their words name the
-/// desktop's file manager, where an X would trail the text as a stray `(X)`, so their letters
-/// come from those words (`access.reveal_linux`, `access.open_explorer_linux`).
+/// The `access.*` key that holds row `name`'s letter.
 fn access_key(name: &str) -> String {
-    if cfg!(target_os = "linux") && matches!(name, "reveal" | "open_explorer") {
-        format!("access.{name}_linux")
-    } else {
-        format!("access.{name}")
-    }
+    format!("access.{name}")
 }
 
 /// The access keys of the rows of a menu built outside the file list's (the sidebar's, the tab
@@ -470,25 +462,6 @@ mod access_tests {
         text.chars().next().filter(|c| c.is_alphanumeric())
     }
 
-    /// Row `name`'s label key from [`LABELS`] (`label_key`), or on Linux the file manager rows'
-    /// own words ([`access_key`]).
-    fn label_of(name: &str, label_key: &'static str) -> &'static str {
-        match name {
-            "reveal" if cfg!(target_os = "linux") => "menu.reveal_in_file_manager",
-            "open_explorer" if cfg!(target_os = "linux") => "menu.open_in_file_manager",
-            _ => label_key,
-        }
-    }
-
-    /// On Linux, "Show in File Manager" in the languages where a row of the file menus has every
-    /// letter of it: File Explorer's X, after the text (`access.reveal_linux`).
-    const LINUX_AFTER_THE_TEXT: [(&str, &str); 4] = [
-        ("en", "reveal"),
-        ("de", "reveal"),
-        ("fr", "reveal"),
-        ("it", "reveal"),
-    ];
-
     #[test]
     fn no_two_items_of_a_menu_share_an_access_key() {
         let menus: Vec<(String, String)> = MENUS
@@ -550,12 +523,9 @@ mod access_tests {
                 let Some(letter) = letter(locale, name) else {
                     continue;
                 };
-                if AFTER_THE_TEXT.contains(&(locale, name))
-                    || cfg!(target_os = "linux") && LINUX_AFTER_THE_TEXT.contains(&(locale, name))
-                {
+                if AFTER_THE_TEXT.contains(&(locale, name)) {
                     continue;
                 }
-                let label_key = label_of(name, label_key);
                 let label = t!(label_key, locale = locale, name = "", dest = "", op = "");
                 let access = access_in(locale, name, &label, None).expect("a letter");
                 assert!(
@@ -591,11 +561,6 @@ mod access_tests {
         // of the others were chosen by hand to fit their words.
         for locale in ["en"] {
             for (name, letter_wanted) in want {
-                // On Linux the row naming the desktop's file manager takes a letter of that
-                // (`access_key`).
-                if cfg!(target_os = "linux") && locale == "en" && name == "open_explorer" {
-                    continue;
-                }
                 assert_eq!(
                     letter(locale, name),
                     Some(letter_wanted),
@@ -614,7 +579,6 @@ mod access_tests {
             let locale = lang.code;
             for pair in LABELS.split_whitespace() {
                 let (name, label_key) = pair.split_once('=').expect("name=key");
-                let label_key = label_of(name, label_key);
                 let label = t!(label_key, locale = locale, name = "", dest = "", op = "");
                 let access = access_in(locale, name, &label, None).expect("a letter");
                 assert_eq!(access.at, None, "{locale}: {name}");

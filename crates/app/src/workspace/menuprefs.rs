@@ -153,13 +153,8 @@ pub(crate) struct MenuPref {
     label: &'static [&'static str],
 }
 
-/// The locale key of the menu's row that shows an item in the system's file manager, as
-/// `explorer::menu::reveal_in_file_manager_label` picks it: File Explorer's name on Windows.
-const REVEAL: &str = if cfg!(target_os = "linux") {
-    "menu.reveal_in_file_manager"
-} else {
-    "menu.reveal_in_explorer"
-};
+/// The locale key of the menu's row that shows an item in File Explorer.
+const REVEAL: &str = "menu.reveal_in_explorer";
 
 const fn entry(key: &'static str, icon: Icon, label: &'static [&'static str]) -> MenuPref {
     MenuPref { key, icon, label }

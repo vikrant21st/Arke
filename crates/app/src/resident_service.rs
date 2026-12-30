@@ -106,8 +106,6 @@ pub(crate) fn start_resident_service(
                 continue;
             }
             let quitting = matches!(request, Request::Quit);
-            #[cfg(target_os = "linux")]
-            cx.update(crate::platform::sys::apply_activation_token);
             let handled = cx.update(|cx| match request {
                 Request::Quit => {
                     update_quiet::quit(update_quiet::QuitReason::Other, cx);

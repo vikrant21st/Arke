@@ -2,21 +2,27 @@
 //! Arke" leaves on them (#285), the integration API (`api.rs`), and searches from the command
 //! line or the global hotkey.
 
-use std::path::{Path, PathBuf};
+#[cfg(test)]
+use super::Pane;
+#[cfg(test)]
+use std::path::Path;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use arke_core::NavKind;
 use gpui::{App, Context, Window};
 
-use super::{Pane, Workspace};
+use super::Workspace;
 use crate::explorer::Explorer;
 use crate::shell::WindowRef;
 
 /// Orders the marks "Open folders in Arke" leaves on the tabs it opens early (#285), across windows:
 /// a late File Explorer window uses the newest. A count, not a clock.
+#[cfg(test)]
 static EARLY_MARKS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 /// The next (newest) early-takeover mark.
+#[cfg(test)]
 fn next_early_mark() -> u64 {
     EARLY_MARKS.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1
 }
@@ -58,6 +64,7 @@ impl Workspace {
     /// tab showing it, or the Recycle Bin page. The mark lives with that tab: it goes when the tab
     /// closes or moves elsewhere, or the page closes, or a late window used it. Marked again, it
     /// becomes the newest.
+    #[cfg(test)]
     pub(crate) fn mark_early(&mut self, target: &arke_core::takeover::Target, cx: &App) {
         use arke_core::takeover::Target;
         let mark = next_early_mark();
@@ -91,6 +98,7 @@ impl Workspace {
     /// The newest mark here ([`Self::mark_early`]) a File Explorer window on `target` would use,
     /// to compare windows: the newest of all of them wins (`merge_into_early_tab` in
     /// `open_request.rs`).
+    #[cfg(test)]
     pub(crate) fn early_mark(&self, target: &arke_core::takeover::Target, cx: &App) -> Option<u64> {
         use arke_core::takeover::Target;
         match target {
@@ -110,6 +118,7 @@ impl Workspace {
     /// tab marked by [`Self::mark_early`] still shows it, the newest such tab comes forward with
     /// `select` selected there, and nothing else opens. The mark is used up: one launch merges at
     /// most once. False when no tab here holds such a mark.
+    #[cfg(test)]
     pub(crate) fn merge_early(
         &mut self,
         target: &arke_core::takeover::Target,
@@ -149,6 +158,7 @@ impl Workspace {
 
     /// The tab side with the newest [`Self::mark_early`] mark for `path` that still shows it with
     /// no page over it, and that mark.
+    #[cfg(test)]
     fn early_pane(&self, path: &Path, cx: &App) -> Option<(usize, usize, u64)> {
         let mark = |pane: &Pane| {
             let (early, mark) = pane.early.as_ref()?;

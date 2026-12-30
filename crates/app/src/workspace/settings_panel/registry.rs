@@ -309,12 +309,7 @@ pub(super) static GROUPS: &[GroupDef] = &[
     GroupDef::boxed(
         GroupId::WindowsShell,
         PageId::Integration,
-        // Opening folders and the application menu: Windows' there, the desktop's on Linux.
-        Some(if cfg!(windows) {
-            "settings.group_windows_shell"
-        } else {
-            "settings.group_desktop_linux"
-        }),
+        Some("settings.group_windows_shell"),
     ),
     GroupDef::boxed(
         GroupId::Programs,
@@ -488,7 +483,7 @@ pub(super) fn on_off(on: bool) -> Cow<'static, str> {
 }
 
 /// The words of `value` among a dropdown's `options`.
-pub(super) fn label_of<T: PartialEq>(
+pub(crate) fn label_of<T: PartialEq>(
     options: &[(T, Cow<'static, str>)],
     value: &T,
 ) -> Cow<'static, str> {
@@ -1214,9 +1209,9 @@ pub(super) static ROWS: &[Row] = &[
         "settings.service",
         search_page::service,
     )
-    // Windows: a service reading the NTFS journal; Linux: one following the disks with fanotify.
-    .when(|_| cfg!(windows) || cfg!(target_os = "linux"))
-    .words(&["live updates", "usn", "fanotify"]),
+    // The Windows service reads the NTFS journal.
+    .when(|_| cfg!(windows))
+    .words(&["live updates", "usn"]),
     Row::new(
         (P::Search, G::Scope, 10),
         "search-drives",

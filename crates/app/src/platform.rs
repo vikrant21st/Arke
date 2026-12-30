@@ -20,11 +20,8 @@
 //! User-Agent, translated labels, settings read on demand, GPUI's drag and drop hooks). The
 //! user-facing text for the crate's errors and failures is in `shell.rs`.
 //!
-//! Only Windows is implemented. Modules that exist only there (the uninstaller, the legacy tools)
-//! are declared on Windows alone and call `crate::platform::windows` directly. On other systems
-//! the facades take stand-ins by the same names from `unported.rs`, which find nothing, do
-//! nothing or fail as unsupported, so the app builds there. Linux's port (`linux.rs`) replaces
-//! them one by one and passes on the rest.
+//! Windows-specific implementations live in `windows.rs` and `windows/`; there are no other
+//! platform backends.
 
 // Read in the menu host (`shell_host.rs`), which only Windows has.
 #[cfg(windows)]
@@ -36,52 +33,25 @@ pub(crate) mod takeover;
 pub(crate) mod tray;
 // The neutral parts, from the arke-platform crate.
 pub(crate) use arke_platform::{disc, error, menu_handler, paths, shell_new, types};
-#[cfg(target_os = "linux")]
-mod linux;
-#[cfg(not(windows))]
-#[cfg_attr(
-    target_os = "linux",
-    expect(
-        dead_code,
-        unused_imports,
-        reason = "Linux's port replaces some of the stand-ins with its own"
-    )
-)]
-mod unported;
 #[cfg(windows)]
 pub(crate) mod windows;
-/// Where the facades take their names from on systems other than Windows: Linux's port, which
-/// passes on the stand-ins for what it hasn't ported yet, and the stand-ins themselves elsewhere.
-#[cfg(target_os = "linux")]
-use linux as port;
-#[cfg(all(not(windows), not(target_os = "linux")))]
-use unported as port;
 
 /// The operating system's [`crate::shell::Shell`].
-#[cfg(not(windows))]
-pub(crate) use port::SystemShell;
 #[cfg(windows)]
 pub(crate) use windows::WinShell as SystemShell;
 
 /// Files a drop or the clipboard stands for that aren't on disk yet (an Outlook attachment, a
 /// browser image, files in a zip folder, #206), read from their source while the drop is handled
 /// and written out on a background thread (`platform/src/windows/virtual_drop.rs`).
-#[cfg(not(windows))]
-pub(crate) use port::VirtualDrop;
 #[cfg(windows)]
 pub(crate) use windows::virtual_drop::VirtualDrop;
-
-#[cfg(windows)]
-pub(crate) use gpui::SharedTexture;
-/// A ring of textures a video host draws frames into and shares with Arke, which GPUI draws as a
-/// surface (Windows: Direct3D 11 textures, `gpui::SharedTexture`).
-#[cfg(not(windows))]
-pub(crate) use port::SharedTexture;
 
 /// The system's handle to dropped or copied data, which a [`VirtualDrop`] is taken from
 /// (Windows: an `IDataObject`). Only the fake shell of the tests holds one.
 #[cfg(all(windows, test))]
 pub(crate) use ::windows::Win32::System::Com::IDataObject as DropData;
+#[cfg(windows)]
+pub(crate) use gpui::SharedTexture;
 
 pub(crate) use arke_platform::{DriveEvent, os_code, spawn_thread};
 

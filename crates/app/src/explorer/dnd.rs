@@ -2981,26 +2981,6 @@ mod tests {
         assert_eq!(common_volume(&[]), None);
     }
 
-    /// Without drive letters a volume is the mount point: folders on one file system share it, so
-    /// a drag between them moves, and `/proc` is a file system of its own on every Linux.
-    #[test]
-    #[cfg(target_os = "linux")]
-    fn a_volume_is_the_mount_point_on_linux() {
-        assert_eq!(
-            volume(Path::new("/proc/self/status")).as_deref(),
-            Some("/proc")
-        );
-        let one = [PathBuf::from("/proc/self"), PathBuf::from("/proc/1")];
-        assert_eq!(common_volume(&one).as_deref(), Some("/proc"));
-        assert!(volume(Path::new("/etc")).is_some());
-        assert_ne!(volume(Path::new("/etc")), volume(Path::new("/proc")));
-        assert_eq!(volume(Path::new("relative/name")), None);
-        assert_eq!(
-            volume(Path::new("sftp://u@h/a/x.txt")),
-            volume(Path::new("sftp://u@h/b"))
-        );
-    }
-
     /// A device's folder takes what the device said it takes there (#737): nothing on a
     /// read-only storage or at its top, and what it wasn't asked about yet is offered, to be
     /// asked as the drop runs.

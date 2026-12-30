@@ -19,6 +19,7 @@ pub(super) struct RecyclePage {
     /// "Open folders in Arke" showed it after ending File Explorer's launcher (#285), with the
     /// mark's place in order: a File Explorer window on the Recycle Bin that comes anyway shows
     /// here once (`Workspace::merge_early`). Goes with the page.
+    #[cfg(test)]
     pub(super) early: Option<u64>,
     _events: Subscription,
 }
@@ -111,6 +112,7 @@ impl Workspace {
         self.pages.recycle = Some(RecyclePage {
             view,
             owner: self.owner_here(new_tab, cx),
+            #[cfg(test)]
             early: None,
             _events: events,
         });

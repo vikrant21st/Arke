@@ -4,13 +4,18 @@
 
 use std::borrow::Cow;
 
-use gpui::{AnyElement, Context, div, prelude::*};
+use gpui::{AnyElement, Context};
+#[cfg(test)]
+use gpui::{div, prelude::*};
 use rust_i18n::t;
 
-use super::rows::{card, choice, expander, readable};
+#[cfg(test)]
+use super::rows::readable;
+use super::rows::{card, choice, expander};
 use super::{Page, SettingsPanel, backup};
 use crate::assets::Icon;
 use crate::settings::Language;
+#[cfg(test)]
 use crate::theme;
 
 /// The languages, the system's first, then those of `arke_lang` in its order. Language names are
@@ -42,6 +47,7 @@ pub(super) fn language(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyEleme
 
 /// A portable copy writes nothing outside its folder: this says why what would is off (#345).
 /// Only drawn in a portable copy (`registry.rs`).
+#[cfg(test)]
 pub(super) fn portable_note(_: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
     div()
         .px(theme::s_4())

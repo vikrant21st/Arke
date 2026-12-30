@@ -116,8 +116,7 @@ pub enum WatchEvent {
     /// Events were lost (buffer overflow etc.); relist the directory.
     Rescan,
     /// A tree watch covers only part of the tree from now on: the system's limit on watched
-    /// folders, or Arke's share of it, ran out (Linux's inotify, `tree_watch.rs`). Changes in the
-    /// folders left out aren't reported; those that are still are.
+    /// folders, or Arke's share of it, ran out. Changes in folders left out aren't reported.
     Partial,
 }
 
@@ -236,8 +235,7 @@ pub trait Fs: Send + Sync + 'static {
     }
     /// Whether names in `folder` match whatever their letter case, so that `a.txt` and `A.TXT`
     /// are one item there and a copy of one meets the other. The default is the system's rule:
-    /// yes on Windows, no elsewhere. Asks the file system on Linux, where a FAT or exFAT disk, a
-    /// Windows share or a casefolded folder matches names that way.
+    /// yes on Windows, no elsewhere.
     fn folds_case(&self, folder: &Path) -> bool {
         let _ = folder;
         cfg!(windows)
@@ -357,15 +355,7 @@ pub fn is_ui_thread() -> bool {
 /// Whether `path` is on a file server (`\\server\share\…` or a mapped drive), where every listing
 /// waits on the server: walks there list several folders at once. No network access.
 pub fn is_network_path(path: &Path) -> bool {
-    #[cfg(windows)]
-    {
-        crate::winfs::is_network(path)
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = path;
-        false
-    }
+    crate::winfs::is_network(path)
 }
 
 /// Whether folders are listed the way they were before 0.14 (`ARKE_OLD_LISTING=1`): with
@@ -405,52 +395,6 @@ pub(crate) fn debug_assert_not_ui_thread(op: &str, path: &Path) {
     );
 }
 
-/// Whether the file system `folder` is on matches names whatever their case ([`Fs::folds_case`]):
-/// FAT, exFAT and Windows shares do, as does a folder casefolded on ext4 or F2FS. NTFS mounted by
-/// ntfs3 or ntfs-3g tells case apart, as Linux asks of it. A folder that can't be asked doesn't.
-#[cfg(target_os = "linux")]
-fn folds_case(folder: &Path) -> bool {
-    use std::os::fd::AsRawFd as _;
-    use std::os::unix::ffi::OsStrExt as _;
-    /// `statfs` magic numbers (`linux/magic.h`, `fs/smb/client/cifsglob.h`).
-    const MSDOS: u32 = 0x4d44;
-    const EXFAT: u32 = 0x2011_bab0;
-    const CIFS: u32 = 0xff53_4d42;
-    const SMB2: u32 = 0xfe53_4d42;
-    const SMB: u32 = 0x517b;
-    /// `FS_CASEFOLD_FL` (`linux/fs.h`): the folder's names match whatever their case.
-    const CASEFOLD: libc::c_int = 0x4000_0000;
-    let Ok(c_path) = std::ffi::CString::new(folder.as_os_str().as_bytes()) else {
-        return false;
-    };
-    let mut stat = std::mem::MaybeUninit::<libc::statfs>::zeroed();
-    // SAFETY: `c_path` is a NUL-terminated string alive for the call, and `stat` has room for
-    // the `statfs` the kernel writes.
-    if unsafe { libc::statfs(c_path.as_ptr(), stat.as_mut_ptr()) } != 0 {
-        return false;
-    }
-    // SAFETY: `statfs` returned 0, so it wrote the whole struct.
-    let stat = unsafe { stat.assume_init() };
-    // The type is 32 bits whatever the width of `f_type` (signed on some targets).
-    #[expect(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        reason = "statfs magic numbers are 32-bit; the field's width and sign vary by target"
-    )]
-    let kind = stat.f_type as u32;
-    if matches!(kind, MSDOS | EXFAT | CIFS | SMB2 | SMB) {
-        return true;
-    }
-    let Ok(dir) = std::fs::File::open(folder) else {
-        return false;
-    };
-    let mut flags: libc::c_int = 0;
-    // SAFETY: the descriptor is the open folder's, alive for the call, and `flags` is the int
-    // FS_IOC_GETFLAGS writes.
-    let asked = unsafe { libc::ioctl(dir.as_raw_fd(), libc::FS_IOC_GETFLAGS, &raw mut flags) };
-    asked == 0 && flags & CASEFOLD != 0
-}
-
 /// Real file system: std::fs + notify.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct RealFs;
@@ -459,15 +403,12 @@ impl Fs for RealFs {
     fn read_dir(&self, path: &Path) -> io::Result<DirIter> {
         debug_assert_not_ui_thread("read_dir", path);
         // Large fetches: far fewer round trips to a file server (see `winfs::read_dir`).
-        #[cfg(windows)]
         if let Some(listed) = crate::winfs::read_dir(path) {
             return listed;
         }
         // On Windows std::fs::read_dir uses FindFirstFileExW and DirEntry::metadata() reuses
         // the find data, so there is no extra syscall.
         let rd = std::fs::read_dir(path)?;
-        #[cfg(unix)]
-        let rd = inode_ordered(rd);
         Ok(Box::new(rd.filter_map(|item| match item {
             Ok(de) => Entry::from_dir_entry(&de).map(Ok),
             Err(err) => Some(Err(err)),
@@ -496,12 +437,6 @@ impl Fs for RealFs {
             .then(|| listed.to_string_lossy().into_owned())
     }
 
-    #[cfg(target_os = "linux")]
-    fn folds_case(&self, folder: &Path) -> bool {
-        debug_assert_not_ui_thread("folds_case", folder);
-        folds_case(folder)
-    }
-
     fn read(&self, path: &Path, max_len: u64) -> io::Result<Vec<u8>> {
         use std::io::Read as _;
         debug_assert_not_ui_thread("read", path);
@@ -519,15 +454,8 @@ impl Fs for RealFs {
         debug_assert_not_ui_thread("read_head", path);
         let file = std::fs::File::open(path)?;
         // Only what is asked for: a disk set to read far ahead (8 MiB on many NAS disks) would
-        // otherwise read ten times the 128 KiB a photo's preview takes, for each photo shown. A
-        // read of the whole file opens it again, with the kernel's usual readahead.
-        #[cfg(target_os = "linux")]
-        {
-            use std::os::fd::AsRawFd as _;
-            // SAFETY: the descriptor is the open file's own, alive for the call; the advice only
-            // changes how this open file is read ahead.
-            let _ = unsafe { libc::posix_fadvise(file.as_raw_fd(), 0, 0, libc::POSIX_FADV_RANDOM) };
-        }
+        // otherwise read ten times the 128 KiB a photo's preview takes, for each photo shown.
+        // A read of the whole file opens it again, with the kernel's usual readahead.
         let mut bytes = Vec::new();
         file.take(len).read_to_end(&mut bytes)?;
         Ok(bytes)
@@ -540,21 +468,14 @@ impl Fs for RealFs {
 
     fn open_sequential(&self, path: &Path) -> io::Result<Box<dyn ReadSeek>> {
         debug_assert_not_ui_thread("open_sequential", path);
-        #[cfg(windows)]
-        {
-            use std::os::windows::fs::OpenOptionsExt as _;
-            /// `FILE_FLAG_SEQUENTIAL_SCAN`.
-            const SEQUENTIAL_SCAN: u32 = 0x0800_0000;
-            let file = std::fs::OpenOptions::new()
-                .read(true)
-                .custom_flags(SEQUENTIAL_SCAN)
-                .open(path)?;
-            Ok(Box::new(file))
-        }
-        #[cfg(not(windows))]
-        {
-            Ok(Box::new(std::fs::File::open(path)?))
-        }
+        use std::os::windows::fs::OpenOptionsExt as _;
+        /// `FILE_FLAG_SEQUENTIAL_SCAN`.
+        const SEQUENTIAL_SCAN: u32 = 0x0800_0000;
+        let file = std::fs::OpenOptions::new()
+            .read(true)
+            .custom_flags(SEQUENTIAL_SCAN)
+            .open(path)?;
+        Ok(Box::new(file))
     }
 
     fn watch(&self, path: &Path, on_event: WatchCallback) -> io::Result<Box<dyn Send>> {
@@ -594,30 +515,6 @@ impl Fs for RealFs {
     }
 }
 
-/// Folders with more entries than this are stat'ed in inode order ([`inode_ordered`]).
-#[cfg(unix)]
-const INODE_ORDER_FROM: usize = 2000;
-
-/// The entries of a big folder (over [`INODE_ORDER_FROM`]) put in inode order before they are
-/// stat'ed, as GNU's `fts` does: the inodes are then read from the disk in the order they lie on
-/// it, which on a spinning disk makes listing a big cold folder nearly twice as quick. A small
-/// folder streams as listed. Listing order means nothing anyway (ext4 lists by hash): everything
-/// shown is sorted afterwards.
-#[cfg(unix)]
-fn inode_ordered(
-    mut rd: std::fs::ReadDir,
-) -> impl Iterator<Item = io::Result<std::fs::DirEntry>> + Send {
-    use std::os::unix::fs::DirEntryExt;
-    let mut first: Vec<io::Result<std::fs::DirEntry>> =
-        rd.by_ref().take(INODE_ORDER_FROM + 1).collect();
-    if first.len() > INODE_ORDER_FROM {
-        first.extend(rd.by_ref());
-        // Errors carry no inode: they go first, in the order met.
-        first.sort_by_key(|item| item.as_ref().map_or(0, DirEntryExt::ino));
-    }
-    first.into_iter().chain(rd)
-}
-
 /// Watches through the volume registry ([`crate::watches`]), so the watcher can be closed when
 /// its drive is ejected or locked and reopened if that is cancelled.
 fn watch_with(
@@ -645,14 +542,12 @@ fn forward(on_event: &WatchCallback, res: notify::Result<notify::Event>) {
 }
 
 /// `ReadDirectoryChangesW` watcher that can report when its directory handle is closed.
-#[cfg(windows)]
 struct DirWatch {
     watcher: Option<notify::ReadDirectoryChangesWatcher>,
     /// The watcher's thread reports here once the handle is closed.
     closed: std::sync::mpsc::Receiver<notify::windows::MetaEvent>,
 }
 
-#[cfg(windows)]
 impl crate::watches::Armed for DirWatch {
     fn close(mut self: Box<Self>) {
         const WAIT: std::time::Duration = std::time::Duration::from_secs(2);
@@ -667,7 +562,6 @@ impl crate::watches::Armed for DirWatch {
     }
 }
 
-#[cfg(windows)]
 impl crate::watches::Armed for crate::winfs::DirWatcher {
     fn close(self: Box<Self>) {
         (*self).close();
@@ -677,7 +571,6 @@ impl crate::watches::Armed for crate::winfs::DirWatcher {
 /// Single folders use Arke's own watcher ([`crate::winfs::DirWatcher`]: no polling, one thread
 /// for all of them, and a full change buffer asks for a relist). Whole trees for the search index
 /// stay on notify.
-#[cfg(windows)]
 fn arm_watcher(
     path: &Path,
     mode: notify::RecursiveMode,
@@ -706,41 +599,6 @@ fn arm_watcher(
         watcher: Some(watcher),
         closed,
     }))
-}
-
-#[cfg(not(windows))]
-struct DirWatch(
-    #[expect(
-        dead_code,
-        reason = "held to keep watching; dropping it stops the watch"
-    )]
-    notify::RecommendedWatcher,
-);
-
-#[cfg(not(windows))]
-impl crate::watches::Armed for DirWatch {
-    fn close(self: Box<Self>) {}
-}
-
-#[cfg(not(windows))]
-fn arm_watcher(
-    path: &Path,
-    mode: notify::RecursiveMode,
-    on_event: Arc<WatchCallback>,
-) -> io::Result<Box<dyn crate::watches::Armed>> {
-    use notify::Watcher;
-    // Whole trees (the search index) keep to the index's folders and to a share of inotify's
-    // watches (see tree_watch.rs).
-    #[cfg(target_os = "linux")]
-    if mode == notify::RecursiveMode::Recursive {
-        return crate::tree_watch::arm(path, on_event);
-    }
-    let mut watcher = notify::recommended_watcher(move |res: notify::Result<notify::Event>| {
-        forward(&on_event, res);
-    })
-    .map_err(io::Error::other)?;
-    watcher.watch(path, mode).map_err(io::Error::other)?;
-    Ok(Box::new(DirWatch(watcher)))
 }
 
 #[cfg(all(test, windows))]
@@ -924,37 +782,6 @@ mod inode_order_tests {
             .map(|item| item.unwrap().ino())
             .collect();
         assert_eq!(streamed, listed);
-    }
-}
-
-#[cfg(all(test, target_os = "linux"))]
-mod folds_case_tests {
-    use super::*;
-
-    /// The usual Linux file systems tell case apart; a folder that can't be asked counts as
-    /// one that does, never as one where a copy may land on another item.
-    #[test]
-    fn linux_file_systems_tell_case_apart() {
-        let tmp = tempfile::tempdir().unwrap();
-        assert!(!RealFs.folds_case(tmp.path()));
-        assert!(!RealFs.folds_case(&tmp.path().join("missing")));
-        assert!(!RealFs.folds_case(Path::new("/proc")));
-    }
-
-    /// A FAT disk matches names whatever their case. The EFI system partition is one, where a
-    /// machine has it mounted.
-    #[test]
-    fn a_fat_disk_folds_case() {
-        let efi = Path::new("/boot/efi");
-        let on_fat = std::fs::read_to_string("/proc/self/mounts").is_ok_and(|mounts| {
-            mounts.lines().any(|line| {
-                let mut fields = line.split(' ').skip(1);
-                (fields.next(), fields.next()) == (Some("/boot/efi"), Some("vfat"))
-            })
-        });
-        if on_fat {
-            assert!(RealFs.folds_case(efi));
-        }
     }
 }
 

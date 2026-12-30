@@ -133,10 +133,6 @@ pub(crate) fn follow<V: 'static>(stores: Stores, cx: &mut Context<V>) -> Vec<Sub
         watch.push(cx.observe_global::<crate::workspace::ReportDraft>(|_, cx| cx.notify()));
         watch.push(cx.observe_global::<crate::workspace::ReportNote>(|_, cx| cx.notify()));
     }
-    #[cfg(windows)]
-    if stores.has(Stores::ADMIN_PROGRAMS) {
-        watch.push(crate::platform::takeover::observe_admin_programs(cx));
-    }
     watch
 }
 

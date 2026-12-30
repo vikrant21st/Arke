@@ -1,5 +1,5 @@
 //! The host's side: plays what Arke asks, one video at a time, with a [`Player`] (Media
-//! Foundation's on Windows, GStreamer's in `arke-video-host` on Linux, a fake one in tests), and
+//! Foundation on Windows, a fake one in tests), and
 //! reports what happens. It reads commands from its input until Arke closes it, or until it has
 //! had nothing open for the idle time it is given.
 
@@ -282,34 +282,13 @@ fn carry_out<P: Player>(
     }
 }
 
-/// Sends reports on the host's output, as lines. On Linux the output is a socket, and the
-/// descriptors a report names go with its line ([`crate::wire`]); on a terminal or a pipe (a
-/// host run by hand) only the line does.
+/// Sends reports on the host's output as lines.
 pub fn stdout() -> impl FnMut(&Report) -> bool {
     let mut out = std::io::stdout().lock();
     move |report: &Report| {
         let Some(line) = encode(report) else {
             return false;
         };
-        #[cfg(target_os = "linux")]
-        {
-            use std::os::fd::AsFd as _;
-
-            let mut bytes = line.into_bytes();
-            bytes.push(b'\n');
-            // The descriptors are the player's, open while it reports them.
-            let fds: Vec<i32> = report.handles().iter().map(|&h| h as i32).collect();
-            match crate::wire::send(out.as_fd(), &bytes, &fds) {
-                Ok(()) => true,
-                Err(err) if err.raw_os_error() == Some(libc::ENOTSOCK) => {
-                    out.write_all(&bytes).and_then(|()| out.flush()).is_ok()
-                }
-                Err(_) => false,
-            }
-        }
-        #[cfg(not(target_os = "linux"))]
-        {
-            writeln!(out, "{line}").and_then(|()| out.flush()).is_ok()
-        }
+        writeln!(out, "{line}").and_then(|()| out.flush()).is_ok()
     }
 }

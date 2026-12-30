@@ -5,27 +5,23 @@
 
 use std::borrow::Cow;
 
-use gpui::{AnyElement, App, Context, div, prelude::*};
+use gpui::{AnyElement, Context};
+#[cfg(test)]
+use gpui::{App, div, prelude::*};
 use rust_i18n::t;
 
-use super::rows::{card, choice, sub_row, sub_row_with, switch, switch_usable};
+use super::rows::{card, choice, switch};
+#[cfg(test)]
+use super::rows::{sub_row, sub_row_with, switch_usable};
 use super::{Page, SettingsPanel};
 use crate::assets::Icon;
 use crate::settings::{Settings, StartLocation};
 
-/// The locale keys of the start at login row and the application menu row: each system's own
-/// words ("Windows sign-in" and "Start menu" are not what Linux calls them).
-pub(in crate::workspace) const AUTOSTART_TITLE: &str = if cfg!(windows) {
-    "settings.autostart"
-} else {
-    "settings.autostart_linux"
-};
-pub(in crate::workspace) const START_MENU_TITLE: &str = if cfg!(windows) {
-    "settings.start_menu"
-} else {
-    "settings.start_menu_linux"
-};
+/// The locale keys of the start at login and application menu rows.
+pub(in crate::workspace) const AUTOSTART_TITLE: &str = "settings.autostart";
+pub(in crate::workspace) const START_MENU_TITLE: &str = "settings.start_menu";
 
+#[cfg(test)]
 pub(super) fn autostart(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
     card(
         Icon::Bolt,
@@ -123,6 +119,7 @@ pub(super) fn single_window(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> Any
 /// "Open folders in Arke". While it is on but programs running as administrator still open File
 /// Explorer (the approval to register Arke for them was declined, or the setting was on before
 /// Arke asked), a line under it says so, with "Fix" to ask again (#451, #629).
+#[cfg(test)]
 pub(super) fn takeover(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement {
     // Greyed with its choice kept while Arke doesn't stay in the background (#2233): it can't
     // answer then, so nothing is registered, and the lines below have nothing to say.
@@ -146,6 +143,7 @@ pub(super) fn takeover(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElem
 /// `row` with the line about the taskbar's File Explorer icon under it, where Windows sends that
 /// icon straight to File Explorer so the setting can't take it over (#1281). Text only: Windows
 /// lets a program pin itself to the taskbar only by the user's own hand.
+#[cfg(test)]
 fn icon_line(row: AnyElement, shown: bool) -> AnyElement {
     if !shown {
         return row;
@@ -166,6 +164,7 @@ fn icon_line(row: AnyElement, shown: bool) -> AnyElement {
 }
 
 /// `row` with the line about programs running as administrator under it, while it applies.
+#[cfg(test)]
 fn admin_line(row: AnyElement, on: bool, cx: &App) -> AnyElement {
     let status = crate::platform::takeover::admin_programs_status(cx);
     if !status.shows_line(on) {
@@ -190,6 +189,7 @@ fn admin_line(row: AnyElement, on: bool, cx: &App) -> AnyElement {
 }
 
 /// Win+E too: a line of "Open folders in Arke", which it turns on.
+#[cfg(test)]
 pub(super) fn win_e(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
     // Greyed with its choice kept while Arke doesn't stay in the background (#2233).
     let usable = p.s.keep_running;
@@ -218,6 +218,7 @@ pub(super) fn win_e(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement 
 }
 
 /// The Start menu shortcut; not shown for an installed copy, whose installer made one.
+#[cfg(test)]
 pub(super) fn start_menu(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
     card(
         Icon::WindowStart,

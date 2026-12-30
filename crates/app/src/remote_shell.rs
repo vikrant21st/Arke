@@ -2462,15 +2462,19 @@ impl Shell for RemoteShell {
     fn add_network_location(&self, share: &Path) -> Result<(), ShellError> {
         self.inner.add_network_location(share)
     }
+    #[cfg(test)]
     fn set_autostart(&self, on: bool) -> Result<(), ShellError> {
         self.inner.set_autostart(on)
     }
+    #[cfg(test)]
     fn set_start_menu(&self, on: bool) -> Result<(), ShellError> {
         self.inner.set_start_menu(on)
     }
+    #[cfg(test)]
     fn taskbar_app_id(&self) -> Option<String> {
         self.inner.taskbar_app_id()
     }
+    #[cfg(test)]
     fn update_pinned_shortcuts(&self) -> Result<usize, ShellError> {
         self.inner.update_pinned_shortcuts()
     }

@@ -6,8 +6,6 @@
 //!
 //! - Windows: reads the NTFS USN journal and MFT; a demand-started system service, reached over
 //!   a named pipe.
-//! - Linux: follows whole file systems with fanotify and keeps its own journal of what changed
-//!   ([`linux`]); a systemd service that runs from boot, reached over a Unix socket.
 
 #![cfg_attr(
     test,
@@ -49,8 +47,3 @@ mod usn;
 
 #[cfg(windows)]
 pub use usn::journal_size;
-
-#[cfg(target_os = "linux")]
-pub mod linux;
-#[cfg(target_os = "linux")]
-pub use linux::{cli, client};

@@ -140,21 +140,14 @@ fn is_locked(path: &Path) -> bool {
 
 /// Whether a program has the file open for writing. One that only keeps it to delete it later
 /// doesn't count, and may delete it while this looks.
-#[cfg(not(target_os = "linux"))]
+#[cfg(windows)]
 pub(super) fn is_written(path: &Path) -> bool {
     const FILE_SHARE_READ_DELETE: u32 = 1 | 4;
     is_refused(path, FILE_SHARE_READ_DELETE)
 }
 
-/// Whether a program has the file open for writing: Linux doesn't refuse an open for it, but
-/// tells who has the file open how.
-#[cfg(target_os = "linux")]
-pub(super) fn is_written(path: &Path) -> bool {
-    arke_platform::linux::open_files::is_being_written(path)
-}
-
 /// A file among `items`, or in the folders among them, that a program has open for writing.
-#[cfg(not(target_os = "linux"))]
+#[cfg(windows)]
 pub(super) fn find_written(items: &[PathBuf]) -> Option<PathBuf> {
     let mut folders = Vec::new();
     for item in items {
@@ -174,12 +167,6 @@ pub(super) fn find_written(items: &[PathBuf]) -> Option<PathBuf> {
         }
     }
     None
-}
-
-/// A file among `items`, or in the folders among them, that a program has open for writing.
-#[cfg(target_os = "linux")]
-pub(super) fn find_written(items: &[PathBuf]) -> Option<PathBuf> {
-    arke_platform::linux::open_files::written_among(items)
 }
 
 /// Whether how another program has the file open keeps it from being read while `share` is

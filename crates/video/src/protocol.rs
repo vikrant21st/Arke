@@ -13,14 +13,9 @@
 //! the log; Quick Look shows its own words), `unavailable` (videos can't be played on this system
 //! at all), and `closed`.
 //!
-//! The handles in `opened` and `resized` are Arke's to close, also for a report that arrives
-//! after Arke moved on. What they are is the system's:
-//! - Windows: a ring of Direct3D 11 textures, as NT handles the host already duplicated into
-//!   Arke's process.
-//! - Linux: one sealed memfd holding the whole ring ([`crate::ring`]). The host writes its own
-//!   descriptor numbers; the descriptors themselves travel with the line ([`crate::wire`]), and
-//!   Arke's reader puts the numbers they got in its process in their place before anyone sees
-//!   the report.
+//! The handles in `opened` and `resized` are Arke's to close, also for a report that arrives after
+//! Arke moved on. They are NT handles to a ring of Direct3D 11 textures, duplicated into Arke's
+//! process by the Windows host.
 
 use std::path::PathBuf;
 
@@ -185,14 +180,6 @@ impl Report {
             _ => &[],
         }
     }
-
-    /// The same, to put the numbers they got in Arke's process in their place (Linux).
-    pub fn handles_mut(&mut self) -> Option<&mut Vec<u64>> {
-        match self {
-            Self::Opened { handles, .. } | Self::Resized { handles, .. } => Some(handles),
-            _ => None,
-        }
-    }
 }
 
 /// One message as its line (without the line break).
@@ -341,7 +328,7 @@ mod tests {
     #[test]
     fn reports_name_their_session() {
         assert_eq!(Report::Closed { session: 9 }.session(), 9);
-        let mut resized = Report::Resized {
+        let resized = Report::Resized {
             session: 4,
             width: 2,
             height: 2,
@@ -349,13 +336,10 @@ mod tests {
         };
         assert_eq!(resized.session(), 4);
         assert_eq!(resized.handles(), [5, 6]);
-        *resized.handles_mut().unwrap() = vec![40];
-        assert_eq!(resized.handles(), [40]);
-        let mut position = Report::Position {
+        let position = Report::Position {
             session: 4,
             position: 1.,
         };
         assert!(position.handles().is_empty());
-        assert!(position.handles_mut().is_none());
     }
 }

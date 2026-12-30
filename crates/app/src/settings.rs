@@ -2266,6 +2266,7 @@ pub(crate) fn default_path() -> Option<PathBuf> {
 
 /// Turns "Open folders in Arke" off in the settings file (for `--restore-explorer`, which runs
 /// without the UI). A missing file counts as off; an unreadable one is left untouched.
+#[cfg(test)]
 pub(crate) fn turn_off_takeover(path: &Path) -> bool {
     if !path.exists() {
         return true;
@@ -2632,12 +2633,14 @@ impl Settings {
     /// background to answer them (#2233). With "Keep running" off the choice is kept as the user
     /// made it, and the registration, the watcher and the hook stand down until it is back on.
     /// Every part that acts on the choice asks here, none reads the two switches on its own.
+    #[cfg(test)]
     pub(crate) fn folders_open_in_arke(&self) -> bool {
         self.open_folders_in_arke && self.keep_running
     }
 
     /// Whether Win+E and the File Explorer icon go to Arke now: [`Self::folders_open_in_arke`] and
     /// the choice of this one.
+    #[cfg(test)]
     pub(crate) fn win_e_opens_arke_now(&self) -> bool {
         self.folders_open_in_arke() && self.win_e_opens_arke
     }

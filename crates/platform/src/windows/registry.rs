@@ -11,9 +11,8 @@ use arke_core::folder_handler::{CLASSES, Error, RegValue, Registry};
 use arke_core::wide;
 use windows::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND, ERROR_SUCCESS};
 use windows::Win32::System::Registry::{
-    HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, KEY_WRITE, REG_OPEN_CREATE_OPTIONS,
-    REG_VALUE_TYPE, RegCreateKeyExW, RegDeleteKeyW, RegDeleteValueW, RegOpenKeyExW,
-    RegQueryInfoKeyW, RegQueryValueExW, RegSetValueExW,
+    HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, REG_VALUE_TYPE, RegOpenKeyExW,
+    RegQueryValueExW,
 };
 use windows::core::{Owned, PCWSTR};
 
@@ -83,15 +82,18 @@ impl Registry for UserRegistry {
     }
 
     fn write(&self, key: &str, value: &str, data: &RegValue) -> Result<(), Error> {
-        USER.write(key, value, data)
+        let _ = (key, value, data);
+        Err(Error::Registry("registry writes are disabled".to_owned()))
     }
 
     fn delete_value(&self, key: &str, value: &str) -> Result<(), Error> {
-        USER.delete_value(key, value)
+        let _ = (key, value);
+        Err(Error::Registry("registry writes are disabled".to_owned()))
     }
 
     fn delete_key_if_empty(&self, key: &str) -> Result<bool, Error> {
-        USER.delete_key_if_empty(key)
+        let _ = key;
+        Err(Error::Registry("registry writes are disabled".to_owned()))
     }
 }
 
@@ -105,15 +107,18 @@ impl Registry for MachineRegistry {
     }
 
     fn write(&self, key: &str, value: &str, data: &RegValue) -> Result<(), Error> {
-        MACHINE.write(key, value, data)
+        let _ = (key, value, data);
+        Err(Error::Registry("registry writes are disabled".to_owned()))
     }
 
     fn delete_value(&self, key: &str, value: &str) -> Result<(), Error> {
-        MACHINE.delete_value(key, value)
+        let _ = (key, value);
+        Err(Error::Registry("registry writes are disabled".to_owned()))
     }
 
     fn delete_key_if_empty(&self, key: &str) -> Result<bool, Error> {
-        MACHINE.delete_key_if_empty(key)
+        let _ = key;
+        Err(Error::Registry("registry writes are disabled".to_owned()))
     }
 }
 
@@ -163,100 +168,6 @@ impl Hive {
 
     fn key_exists(self, key: &str) -> Result<bool, Error> {
         Ok(open(self, key, KEY_READ)?.is_some())
-    }
-
-    fn write(self, key: &str, value: &str, data: &RegValue) -> Result<(), Error> {
-        allowed(key)?;
-        let name = wide(key);
-        let mut handle = HKEY::default();
-        // SAFETY: name is NUL-terminated and valid for the call; handle is a valid out pointer.
-        let code = unsafe {
-            RegCreateKeyExW(
-                self.0,
-                PCWSTR(name.as_ptr()),
-                None,
-                PCWSTR::null(),
-                REG_OPEN_CREATE_OPTIONS(0),
-                KEY_WRITE | KEY_READ,
-                None,
-                &raw mut handle,
-                None,
-            )
-        };
-        if code != ERROR_SUCCESS {
-            return Err(failed("create", key, code));
-        }
-        // SAFETY: RegCreateKeyExW opened a new key that only this function holds.
-        let open = Key(unsafe { Owned::new(handle) });
-        let value_name = wide(value);
-        // SAFETY: the value name is NUL-terminated; the data slice is valid for the call.
-        let code = unsafe {
-            RegSetValueExW(
-                *open.0,
-                PCWSTR(value_name.as_ptr()),
-                None,
-                REG_VALUE_TYPE(data.kind),
-                Some(&data.data),
-            )
-        };
-        if code == ERROR_SUCCESS {
-            Ok(())
-        } else {
-            Err(failed("write", key, code))
-        }
-    }
-
-    fn delete_value(self, key: &str, value: &str) -> Result<(), Error> {
-        let Some(open) = open(self, key, KEY_WRITE)? else {
-            return Ok(());
-        };
-        let name = wide(value);
-        // SAFETY: the value name is NUL-terminated and valid for the call.
-        let code = unsafe { RegDeleteValueW(*open.0, PCWSTR(name.as_ptr())) };
-        if code == ERROR_SUCCESS || code == ERROR_FILE_NOT_FOUND {
-            Ok(())
-        } else {
-            Err(failed("delete value", key, code))
-        }
-    }
-
-    fn delete_key_if_empty(self, key: &str) -> Result<bool, Error> {
-        let Some(open) = open(self, key, KEY_READ)? else {
-            return Ok(true);
-        };
-        let (mut subkeys, mut values) = (0u32, 0u32);
-        // SAFETY: only the two counters are requested; the pointers are valid for the call.
-        let code = unsafe {
-            RegQueryInfoKeyW(
-                *open.0,
-                None,
-                None,
-                None,
-                Some(&raw mut subkeys),
-                None,
-                None,
-                Some(&raw mut values),
-                None,
-                None,
-                None,
-                None,
-            )
-        };
-        if code != ERROR_SUCCESS {
-            return Err(failed("inspect", key, code));
-        }
-        if subkeys != 0 || values != 0 {
-            return Ok(false);
-        }
-        drop(open);
-        let name = wide(key);
-        // SAFETY: the key name is NUL-terminated; RegDeleteKeyW fails on keys with subkeys.
-        let code = unsafe { RegDeleteKeyW(self.0, PCWSTR(name.as_ptr())) };
-        if code == ERROR_SUCCESS || code == ERROR_FILE_NOT_FOUND {
-            Ok(true)
-        } else {
-            Err(failed("delete key", key, code))
-        }
     }
 }
 

@@ -28,10 +28,9 @@ pub(crate) const OPEN_TIMEOUT: Duration = Duration::from_millis(9000);
 /// Timeout for the sender's whole exchange (connect plus waiting for the ack).
 pub(crate) const CLIENT_TIMEOUT: Duration = Duration::from_millis(3000);
 
-// The transport, the system's own (Windows: a named pipe, `platform/windows/pipe.rs`; Linux: a
-// Unix socket, `platform/linux/instance.rs`).
+// The transport is Windows' own named pipe.
 pub(crate) use crate::platform::sys::{
-    Listener, ask, listen, process_exe, quit_resident_of, resident_exists, send, serve,
+    Listener, ask, listen, quit_resident_of, resident_exists, send, serve,
 };
 
 /// `arke.exe --new-window [path]`: a window of its own even in single window mode.
@@ -86,8 +85,7 @@ pub(crate) enum Request {
     /// is the JSON reply, not a status byte.
     Api(String),
     /// Arke's Properties window for these items (full path, whether it is a folder): a program
-    /// asked the desktop's file manager for them while Arke is it (Linux:
-    /// `platform/linux/takeover.rs`).
+    /// asked the file manager for them while Arke is the handler.
     Properties(Vec<(PathBuf, bool)>),
 }
 

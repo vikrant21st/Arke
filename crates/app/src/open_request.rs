@@ -3,6 +3,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+#[cfg(test)]
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -194,6 +195,7 @@ pub(crate) fn hand_back(target: &str) -> Repeat {
 /// watcher takes it again (`given_back` and `note_reveal` in the platform's takeover). Counted,
 /// a few quick clicks on a link to a folder were answered "not opened" from the fifth on, and
 /// each of those went to File Explorer, its window in front of Arke's (#1335).
+#[cfg(test)]
 pub(crate) fn answer_taken_over(
     cx: &mut App,
     services: &Services,
@@ -237,6 +239,7 @@ pub(crate) fn answer_taken_over(
 /// it is not a folder (missing, a file, the server unreachable, credentials needed): File Explorer
 /// then gets it back and shows its own prompt or error. Also opens nothing once nobody waits for
 /// the answer: the takeover thread gave it back to File Explorer already.
+#[cfg(test)]
 async fn open_unchecked(
     cx: &mut gpui::AsyncApp,
     services: &Services,
@@ -287,6 +290,7 @@ async fn open_unchecked(
 /// marked tab still shows that folder, it comes forward with the window's selection instead of a
 /// second tab or window. The same happens for any other window on it then; nothing is closed
 /// without Arke showing it.
+#[cfg(test)]
 pub(crate) fn open_taken_over(
     cx: &mut App,
     services: &Services,
@@ -320,6 +324,7 @@ pub(crate) fn open_taken_over(
 /// and its mark is used up. With several, the newest mark wins: two quick launches of the same
 /// folder each get their own tab, and the window the second couldn't keep away goes to the
 /// second's. False when there is no such tab (closed, gone elsewhere, or used already).
+#[cfg(test)]
 fn merge_into_early_tab(
     cx: &mut App,
     target: &Target,

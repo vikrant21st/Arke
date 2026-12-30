@@ -1,6 +1,6 @@
 [package]
 name = "arke-indexd"
-description = "Optional Arke background service for whole-computer search: the NTFS MFT and USN journal on Windows, fanotify on Linux"
+description = "Optional Arke background service for whole-computer search: the NTFS MFT and USN journal on Windows"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -21,10 +21,6 @@ log.workspace = true
 parking_lot.workspace = true
 env_logger.workspace = true
 thiserror.workspace = true
-
-# fanotify, Unix socket credentials, per-thread file system identities; see src/linux.rs
-[target.'cfg(target_os = "linux")'.dependencies]
-libc.workspace = true
 
 [target.'cfg(windows)'.dependencies.windows]
 workspace = true

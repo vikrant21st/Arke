@@ -180,11 +180,7 @@ impl gpui::Global for ReportNote {}
 
 /// Version, system and language.
 fn environment() -> String {
-    let label = if cfg!(target_os = "linux") {
-        "System"
-    } else {
-        "Windows"
-    };
+    let label = "Windows";
     format!(
         "- Arke: {}\n- {label}: {}\n- Installed from: {}\n- Locale: {}\n",
         build_info::describe(),
@@ -200,19 +196,10 @@ fn installed_from(manager: Option<crate::update::PackageManager>) -> &'static st
     manager.map_or("Arke's download (updates itself)", |manager| manager.name())
 }
 
-/// The system's version for the report and the issue form's version field: Windows' build, or on
-/// Linux the distribution, kernel, desktop and session (`Ubuntu 24.04.1 LTS, kernel
-/// 6.8.0-45-generic, GNOME on Wayland`). Reads files on Linux: background thread.
+/// The Windows build for the report and issue form's version field.
 fn system_version() -> String {
-    #[cfg(target_os = "linux")]
-    {
-        arke_platform::linux::os_release::describe()
-    }
-    #[cfg(not(target_os = "linux"))]
-    {
-        crate::platform::sys::windows_version()
-            .map_or_else(String::new, |(a, b, c)| format!("{a}.{b} (build {c})"))
-    }
+    crate::platform::sys::windows_version()
+        .map_or_else(String::new, |(a, b, c)| format!("{a}.{b} (build {c})"))
 }
 
 /// Main settings, excluding paths, recent folders and accounts.
@@ -446,7 +433,7 @@ const MAX_URL: usize = 7_500;
 /// New-issue URL on the bug report form, filled in: version, system (the form's Windows field) and
 /// build in their fields, and in Log the report itself (already scrubbed) with the log lines that
 /// help most that the URL can hold (`pick_for_url`). The whole report is on the clipboard as well.
-/// Reads files on Linux: background thread.
+/// Reads files on a background thread.
 pub(super) fn issue_url(repo: &str, report: &str) -> String {
     let windows = system_version();
     let arch = if cfg!(target_arch = "aarch64") {

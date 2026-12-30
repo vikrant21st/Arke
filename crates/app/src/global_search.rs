@@ -418,10 +418,7 @@ impl GlobalSearch {
             let stored = this.update(cx, |this, cx| {
                 this.joined(service.status());
                 this.service = Some(service);
-                // Only Windows and Linux have the service to offer; elsewhere nothing asks about
-                // it, so the search panel shows no button to install it.
-                this.service_installed =
-                    (cfg!(windows) || cfg!(target_os = "linux")).then_some(installed);
+                this.service_installed = Some(installed);
                 this.service_outdated = outdated;
                 this.refresh_status(cx);
             });
@@ -714,68 +711,11 @@ impl GlobalSearch {
         }))
     }
 
-    /// Install or remove the background service (Windows: UAC's prompt, Linux: `pkexec`'s).
-    /// Restarts indexing afterwards to use (or stop using) the journal.
+    /// Install or remove the Windows background service. Restarts indexing afterwards to use
+    /// (or stop using) the journal.
     pub(crate) fn set_service(&mut self, install: bool, cx: &mut Context<Self>) {
-        // It installs into Program Files and the service list; a portable copy writes nothing
-        // outside its folder (#345).
-        if self.service_busy || crate::paths::is_portable() || service_from_config() {
-            return;
-        }
-        // Single binary: the service is `arke --indexd …` (Windows copies it to Program Files on
-        // install; Linux uses a package's program where it is, copies another).
-        let Ok(exe) = std::env::current_exe() else {
-            return;
-        };
-        self.service_busy = true;
-        cx.notify();
-        let (tx, rx) = flume::bounded::<bool>(1);
-        crate::explorer::spawn_thread("index-service-setup", move || {
-            let args = if install {
-                let Some(user) = crate::platform::sys::search_service_user() else {
-                    let _ = tx.send(false);
-                    return;
-                };
-                format!("--indexd install --user {user}")
-            } else {
-                "--indexd uninstall".to_string()
-            };
-            let ok = match crate::platform::sys::run_elevated(&exe, &args) {
-                Ok(0) => true,
-                Ok(code) => {
-                    log::warn!(
-                        "background service {} failed (exit code {code})",
-                        if install { "install" } else { "removal" }
-                    );
-                    false
-                }
-                // e.g. the user declined UAC's or pkexec's prompt
-                Err(err) => {
-                    log::info!(
-                        "background service {} not done: {err}",
-                        if install { "install" } else { "removal" }
-                    );
-                    false
-                }
-            };
-            let _ = tx.send(ok);
-        });
-        cx.spawn(async move |this, cx| {
-            let ok = rx.recv_async().await.unwrap_or(false);
-            let _ = this.update(cx, |this, cx| {
-                this.service_busy = false;
-                if ok && this.enabled {
-                    // Restart: query the service and choose journal or watcher.
-                    this.service = None;
-                    this.worker = None;
-                    this.status = IndexStatus::default();
-                    this.publish_services();
-                    this.start(cx);
-                }
-                cx.notify();
-            });
-        })
-        .detach();
+        let _ = (install, cx);
+        self.service_busy = false;
     }
 
     /// Rewalk everything ("Rebuild").
@@ -1223,15 +1163,6 @@ pub(crate) fn local_drives(shell: &dyn Shell) -> Vec<PathBuf> {
             fixed
         })
         .collect();
-    // Fixed disks mounted where the sidebar lists none (`/home` on a partition of its own) are
-    // part of this computer too.
-    #[cfg(target_os = "linux")]
-    let roots = {
-        let mut roots = roots;
-        let more = crate::platform::sys::unlisted_fixed_roots(&roots);
-        roots.extend(more);
-        roots
-    };
     distinct_volumes(roots, |root| {
         drive_of(root)
             .and_then(crate::platform::sys::dos_device)

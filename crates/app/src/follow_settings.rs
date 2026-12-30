@@ -3,17 +3,21 @@
 //! Win+E, the update route, the language), drives coming and going, folders renamed outside
 //! Arke, and file type names.
 
-use std::sync::Arc;
-use std::time::Instant;
-
 use gpui::App;
+use std::sync::Arc;
+
+#[cfg(test)]
+use std::time::Instant;
 
 use crate::explorer::Services;
 use crate::global_search::GlobalSearch;
+#[cfg(test)]
 use crate::open_request::{answer_taken_over, note_open_by, open_fresh};
+#[cfg(test)]
+use crate::update;
 use crate::{
     child_hosts, drive_check, explorer, media, menu_rows, paths, platform, remote_shell, settings,
-    theme, update, update_route, workspace,
+    theme, update_route, workspace,
 };
 
 /// Drives removed, locked or dismounted from outside Arke: watchers on them were already closed
@@ -75,6 +79,7 @@ pub(crate) fn drives_changed(cx: &mut App) {
 /// "Start at Windows sign-in": when on, put a shortcut in the Startup folder pointing at the
 /// current exe (rewritten every launch so it follows a moved exe); when off, delete it. Runs in the
 /// background, no registry.
+#[cfg(test)]
 pub(crate) fn follow_autostart_setting(
     store: &gpui::Entity<settings::SettingsStore>,
     services: &Services,
@@ -116,6 +121,7 @@ pub(crate) fn follow_autostart_setting(
 /// "Add to the Start menu": when on, write the Start menu shortcut at every start (so it follows a
 /// moved exe) and whenever it is turned on; when turned off, delete it. Background thread, no
 /// registry.
+#[cfg(test)]
 pub(crate) fn follow_start_menu_setting(
     store: &gpui::Entity<settings::SettingsStore>,
     services: &Services,
@@ -162,6 +168,7 @@ pub(crate) fn follow_start_menu_setting(
 /// The ID they got is remembered in the settings (per machine); another ID (a portable copy moved
 /// elsewhere) does it again. A run that couldn't start (COM) tries again at the next start; a
 /// shortcut that can't be written is logged and not tried again. Background thread.
+#[cfg(test)]
 pub(crate) fn follow_pin_identity(
     store: &gpui::Entity<settings::SettingsStore>,
     services: &Services,
@@ -214,6 +221,7 @@ pub(crate) fn follow_pin_identity(
 /// "Open folders in Arke": while the setting is on (and Arke stays in the background), watch for new
 /// File Explorer windows and show their folders here instead (`platform/src/windows/takeover.rs`). Turning the
 /// setting off stops the watcher at once.
+#[cfg(test)]
 pub(crate) fn follow_takeover_setting(
     store: &gpui::Entity<settings::SettingsStore>,
     services: &Services,
@@ -257,6 +265,7 @@ pub(crate) fn follow_takeover_setting(
 /// no hook runs. Windows can switch that path on or off when Explorer restarts, so it is read again
 /// when the registry says it changed or Explorer restarted (`DirectLaunchWatch`), not on a timer, and
 /// only while the setting is on (one registry read, off the UI thread).
+#[cfg(test)]
 pub(crate) fn follow_win_e_hook(
     store: &gpui::Entity<settings::SettingsStore>,
     services: &Services,

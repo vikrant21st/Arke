@@ -23,9 +23,6 @@
 //!   arke --phone-host           (internal) hidden process reaching phones and other portable
 //!                               devices, see `phone_host.rs`
 //!   arke --pick-file            (internal) one file dialog for Settings, see `platform/src/windows/picker.rs`
-//!   arke --admin-helper         (internal, Linux, started by pkexec as root) runs one operation as
-//!                               administrator, see `platform/linux/admin.rs`
-//!   arke --polkit-policy        (Linux) prints the polkit action the packages install for it
 //!   arke -Embedding             (internal) COM starts Arke for the folder verbs, see
 //!                               `platform/windows/folder_com.rs`
 //!   arke --com-check            (internal) whether COM reaches that class
@@ -212,9 +209,8 @@ use crate::tray::install_tray;
 use crate::window_place::use_mica;
 use arke_core::takeover::Target;
 
-/// Single binary: `arke --indexd <command>` is the background service (arke-indexd) and opens no
-/// window.
-#[cfg(any(windows, target_os = "linux"))]
+/// `arke --indexd <command>` runs the background service (arke-indexd) without opening a window.
+#[cfg(windows)]
 pub(crate) const INDEXD_ARG: &str = "--indexd";
 
 /// Runs Arke with this process's command line: what `arke.exe` does (its `main` only calls
@@ -222,18 +218,12 @@ pub(crate) const INDEXD_ARG: &str = "--indexd";
 pub fn run() -> std::process::ExitCode {
     text_input::set_edit_labels(edit_label);
     let args = text_args();
-    // Started by the system's permission prompt (Linux's `pkexec`), the program is only the
-    // helper that runs an operation as administrator, before anything else is read or started.
-    #[cfg(not(windows))]
-    if let Some(code) = platform::sys::admin_helper(&args) {
-        return code;
-    }
     if args.get(1).map(String::as_str) == Some(cli::VERSION_ARG) {
         return cli::print_version();
     }
-    #[cfg(any(windows, target_os = "linux"))]
+    #[cfg(windows)]
     if args.get(1).map(String::as_str) == Some(INDEXD_ARG) {
-        return arke_indexd::cli::run(args[2..].to_vec(), Some(INDEXD_ARG));
+        return arke_indexd::cli::run(args[2..].to_vec());
     }
     // Before app_main: no log file (it would hold %LOCALAPPDATA%\Arke open), residency or window.
     #[cfg(windows)]
@@ -269,11 +259,6 @@ pub fn run() -> std::process::ExitCode {
     // As the folder handler the shell hands over every folder, virtual ones included: what Arke
     // can't show goes to Explorer right away, before anything is initialized.
     if let Some(target) = args.path.as_deref().and_then(Path::to_str) {
-        // A Linux desktop hands its file manager GIO's URIs too (`trash:///`, `sftp://`).
-        #[cfg(target_os = "linux")]
-        let route = arke_core::takeover::route_desktop_uri(target)
-            .unwrap_or_else(|| arke_core::takeover::route_argument(target));
-        #[cfg(not(target_os = "linux"))]
         let route = arke_core::takeover::route_argument(target);
         match route {
             arke_core::takeover::Route::Explorer(target) => {
@@ -296,8 +281,7 @@ pub fn run() -> std::process::ExitCode {
                 args.path = None;
                 args.page = Some(Page::RecycleBin);
             }
-            // A server's URI from the desktop, in Arke's own spelling (`route_desktop_uri`), or a
-            // place in an archive.
+            // A server's URI in Arke's own spelling, or a place in an archive.
             arke_core::takeover::Route::Arke(Target::Folder(folder))
                 if arke_core::site::off_disk(&folder) =>
             {
@@ -359,8 +343,6 @@ fn app_main(mut args: Args) {
     platform::sys::refresh_ui_settings();
     rust_i18n::set_locale(&platform::sys::ui_locale());
     theme::set_mica_available(use_mica());
-    // On Linux this reads the package's marker file once; the settings page asks while it draws.
-    let _ = update::package_manager();
     // From here any filesystem call on this thread trips a debug assertion.
     arke_core::fs::mark_ui_thread();
     arke_core::archive::set_free_space(platform::sys::free_space);

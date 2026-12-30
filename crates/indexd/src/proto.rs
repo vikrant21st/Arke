@@ -1,8 +1,7 @@
 //! Protocol between Arke and `arke-indexd`.
 //!
-//! A byte stream (Windows: a byte-mode named pipe; Linux: a Unix socket); each message is
-//! prefixed with a 4-byte little-endian length. Paths are sent as the system has them: UTF-16 on
-//! Windows, bytes on Linux, since names needn't be valid Unicode on either. The first message is
+//! A byte-mode named pipe; each message is prefixed with a 4-byte little-endian length. Paths are
+//! sent as UTF-16, so names needn't be valid Unicode. The first message is
 //! always [`Request::Hello`]: each side says the newest version it speaks and, from version 2 on,
 //! what it can do ([`CAPS`]). Both then use the older of the two versions and what both can do
 //! ([`answer`], [`agreed`]), so an Arke and a service of different releases keep talking without
@@ -14,8 +13,6 @@
 
 use std::ffi::OsString;
 use std::io::{self, Read, Write};
-#[cfg(unix)]
-use std::os::unix::ffi::{OsStrExt, OsStringExt};
 #[cfg(windows)]
 use std::os::windows::ffi::{OsStrExt, OsStringExt};
 use std::path::PathBuf;
@@ -31,8 +28,7 @@ pub const MIN_VERSION: u32 = 1;
 /// (a [`Change`]'s `renamed_from`), so Arke moves what it has instead of listing the folder
 /// again.
 pub const CAP_RENAMES: u64 = 1;
-/// Everything this build can read and send. A service sends only what it makes (see
-/// [`answer`]): the Linux one doesn't pair renames.
+/// Everything this build can read and send.
 pub const CAPS: u64 = CAP_RENAMES;
 
 /// What both sides of a connection use, agreed in the Hello exchange.
@@ -119,9 +115,6 @@ pub const PIPE_NAME: &str = r"\\.\pipe\arke-indexd";
 /// Windows service name (SCM).
 #[cfg(windows)]
 pub const SERVICE_NAME: &str = "ArkeIndex";
-/// Socket the installed service listens on (systemd's `RuntimeDirectory`).
-#[cfg(target_os = "linux")]
-pub const SOCKET_PATH: &str = "/run/arke-indexd/socket";
 /// Maximum message length.
 pub const MAX_FRAME: usize = 16 * 1024 * 1024;
 
@@ -221,12 +214,6 @@ impl Writer {
             self.0.extend_from_slice(&u.to_le_bytes());
         }
     }
-    #[cfg(unix)]
-    fn path(&mut self, p: &std::path::Path) {
-        let bytes = p.as_os_str().as_bytes();
-        self.u32(bytes.len() as u32);
-        self.0.extend_from_slice(bytes);
-    }
     fn cursor(&mut self, c: Cursor) {
         self.u64(c.journal);
         self.i64(c.usn);
@@ -289,13 +276,6 @@ impl Reader<'_> {
             .map(|&c| u16::from_le_bytes(c))
             .collect();
         Some(PathBuf::from(OsString::from_wide(&wide)))
-    }
-    #[cfg(unix)]
-    fn path(&mut self) -> Option<PathBuf> {
-        let len = self.u32()? as usize;
-        let bytes = self.0.get(..len)?;
-        self.0 = &self.0[len..];
-        Some(PathBuf::from(OsString::from_vec(bytes.to_vec())))
     }
     fn cursor(&mut self) -> Option<Cursor> {
         Some(Cursor {
@@ -533,12 +513,8 @@ mod tests {
             journal: u64::MAX - 1,
             usn: 9_876_543_210,
         };
-        // A lone surrogate is a valid Windows file name but not valid UTF-8; on Linux, a byte that
-        // isn't UTF-8.
-        #[cfg(windows)]
+        // A lone surrogate is a valid Windows file name even though it isn't Unicode.
         let odd = PathBuf::from(OsString::from_wide(&[0x43, 0x3A, 0x5C, 0xD800, 0x42]));
-        #[cfg(unix)]
-        let odd = PathBuf::from(OsString::from_vec(b"/data/\xFFname".to_vec()));
         let requests = [
             hello(false, CAPS),
             hello(true, CAPS),

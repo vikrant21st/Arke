@@ -13,12 +13,8 @@ use crate::assets::Icon;
 use crate::text_input::{InputEvent, TextInput};
 use crate::theme;
 
-/// What Arke is, under its name: a file explorer for Windows, or for Linux.
-const TAGLINE: &str = if cfg!(windows) {
-    "settings.about_tagline"
-} else {
-    "settings.about_tagline_linux"
-};
+/// What Arke is, under its name.
+const TAGLINE: &str = "settings.about_tagline";
 
 pub(super) fn header(_: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
     about_header()
@@ -137,6 +133,7 @@ pub(super) fn report(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElemen
 
 /// "Remove Arke from this PC", only drawn on Windows and in a copy that isn't portable
 /// (`registry.rs`).
+#[cfg(test)]
 pub(super) fn uninstall(_: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
     div().into_any_element()
 }

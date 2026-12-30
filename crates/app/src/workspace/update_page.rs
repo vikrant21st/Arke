@@ -494,9 +494,6 @@ pub(crate) fn open_url(url: &str, cx: &mut App) {
                 .spawn();
         });
     }
-    // Elsewhere the platform's own way: on Linux the desktop portal's OpenURI, else xdg-open.
-    #[cfg(all(not(test), not(windows)))]
-    cx.open_url(url);
 }
 
 /// The URLs [`open_url`] was asked to open, in order (tests open no browser).

@@ -193,13 +193,6 @@ fn pick_tab_host<H: Copy + PartialEq>(
 /// Brings Arke's window to the front, even when another program owns the foreground (a window
 /// opened for a File Explorer window that was just replaced, or by a folder the shell handed over).
 pub(crate) fn bring_to_front(window: &gpui::Window, explorer_thread: Option<u32>) {
-    // Linux: GPUI raises its own windows, with the activation token the request came with
-    // (`platform::sys::apply_activation_token`): xdg-activation on Wayland, `_NET_ACTIVE_WINDOW`
-    // on X11, which also bring a minimized window back.
-    #[cfg(target_os = "linux")]
-    if !window.is_window_active() {
-        window.activate_window();
-    }
     if let Some(hwnd) = explorer::Explorer::owner_from(window) {
         platform::sys::bring_to_front(hwnd, explorer_thread.filter(|&t| t != 0));
     }
@@ -474,21 +467,9 @@ enum AskedFolder {
     Selecting,
 }
 
-/// What Arke's windows go by for the desktop (Wayland's `app_id`, X11's `WM_CLASS`): the id of its
-/// desktop entry on Linux, so the dock shows the entry's icon and name; `None` elsewhere.
-#[cfg_attr(
-    target_os = "linux",
-    expect(clippy::unnecessary_wraps, reason = "None on the other systems")
-)]
+/// The desktop identifier for Arke's windows, when one is needed.
 pub(crate) fn window_app_id() -> Option<String> {
-    #[cfg(target_os = "linux")]
-    {
-        Some(arke_platform::linux::desktop_entry::APP_ID.to_owned())
-    }
-    #[cfg(not(target_os = "linux"))]
-    {
-        None
-    }
+    None
 }
 
 fn open_workspace_window(

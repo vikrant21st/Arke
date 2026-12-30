@@ -52,7 +52,7 @@ mod requests;
 mod restore;
 mod saved;
 mod session_save;
-mod settings_panel;
+pub(crate) mod settings_panel;
 mod shelf_view;
 mod sidebar;
 mod sidebar_edge;

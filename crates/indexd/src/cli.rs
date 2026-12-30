@@ -39,20 +39,8 @@ fn values<'a>(args: &'a [String], name: &str) -> Vec<&'a str> {
         .collect()
 }
 
-/// Arguments placed before the command in the service command line for the single-exe build
-/// (`arke.exe --indexd run ...`).
-static PREFIX: std::sync::OnceLock<&'static str> = std::sync::OnceLock::new();
-
-pub(crate) fn prefix() -> Option<&'static str> {
-    PREFIX.get().copied()
-}
-
-/// Runs one command. `prefix` is `--indexd` for the single exe (written into the service command
-/// line on install), `None` for the standalone `arke-indexd.exe`.
-pub fn run(args: Vec<String>, prefix: Option<&'static str>) -> ExitCode {
-    if let Some(prefix) = prefix {
-        let _ = PREFIX.set(prefix);
-    }
+/// Runs one command.
+pub fn run(args: Vec<String>) -> ExitCode {
     let Some(command) = args.first() else {
         return fail(
             "usage: arke-indexd install --user <SID> | uninstall | console | probe <drive>",

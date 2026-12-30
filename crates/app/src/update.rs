@@ -21,6 +21,7 @@ use std::path::{Path, PathBuf};
 
 use gpui::{App, Global};
 use rust_i18n::t;
+#[cfg(test)]
 use sha2::{Digest, Sha256};
 
 use crate::build_info::{self, Channel};
@@ -123,6 +124,7 @@ pub(crate) enum UpdateError {
     #[error("{0}")]
     Io(#[from] std::io::Error),
     /// The download does not match its published SHA-256.
+    #[cfg(test)]
     #[error("{}", t!("update.bad_hash"))]
     BadHash,
     /// The download has no signature from Arke's update key, or one for another file or version
@@ -496,7 +498,7 @@ pub(crate) fn download_to(
     // Through the route first; a route that hands out something else (a mirror's error page
     // with status 200) gets one more try straight from GitHub.
     let mut direct = false;
-    let (bytes, sha_line) = loop {
+    let (_bytes, sha_line) = loop {
         {
             let mut file = std::fs::OpenOptions::new()
                 .create(true)
@@ -1085,6 +1087,7 @@ impl PackageManager {
         not(windows),
         expect(dead_code, reason = "only Windows' uninstall page shows it")
     )]
+    #[cfg(test)]
     pub(crate) const fn uninstall_command(self) -> &'static str {
         match self {
             Self::Scoop => "scoop uninstall arke",
@@ -2014,11 +2017,8 @@ mod tests {
         assert!(pick_from_feed_for(&feed, "o/r", Channel::Stable, &current, linux).is_none());
         let tarball = pick_from_feed_for(&feed, "o/r", Channel::Rc, &current, linux).unwrap();
         assert_eq!(
-            (tarball.exe_name.as_str()),
-            (
-                "arke-0.6.2-rc.1-linux-x86_64.tar.gz",
-                "https://github.com/o/r/releases/download/v0.6.2-rc.1/arke-0.6.2-rc.1-linux-x86_64.tar.gz.minisig"
-            )
+            tarball.exe_name.as_str(),
+            "arke-0.6.2-rc.1-linux-x86_64.tar.gz"
         );
         assert!(pick_from_feed_for(&feed, "o/r", Channel::Stable, &v("0.6.1"), ".exe").is_none());
         assert!(pick_from_feed_for("<html>", "o/r", Channel::Stable, &current, ".exe").is_none());

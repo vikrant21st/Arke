@@ -48,7 +48,7 @@ mod context_menu;
 mod exclude_box;
 mod files;
 mod general;
-mod registry;
+pub(crate) mod registry;
 mod reset;
 mod rows;
 mod search;
@@ -63,8 +63,6 @@ use registry::{PAGES, PageDef};
 
 pub(crate) use rows::flyout_switch;
 // The About page's removal card is the only user outside; it is Windows-only.
-#[cfg(windows)]
-pub(in crate::workspace) use rows::card;
 pub(in crate::workspace) use rows::{
     Ui, card_min_h, choice_with, expander, expander_spoken, group, row_control, row_icon, row_text,
     set, text_button,
@@ -229,14 +227,9 @@ pub(crate) struct SettingsPanel {
     slider_drag: Rc<Cell<bool>>,
     /// The details columns' labels while one is dragged or moved by key (#2229).
     column_moves: sorting::ColumnMoves,
-    /// "Remove Arke from this PC" confirmation, when open.
-    #[cfg(windows)]
-    pub(super) uninstall: Option<()>,
-    /// The confirmation, cancelled and fading out.
-    #[cfg(windows)]
-    pub(super) uninstall_closing: Option<crate::motion::Leaving<()>>,
     /// Whether Windows sends the taskbar's File Explorer icon straight to File Explorer, read once
     /// when the page opens (#1281); Integration says so under "Open folders in Arke".
+    #[cfg(test)]
     pub(super) direct_launch: bool,
     /// The search box in the title bar and what it found (#400).
     search: search::Search,
@@ -942,10 +935,7 @@ impl SettingsPanel {
             backdrop: None,
             slider_drag: Rc::default(),
             column_moves: sorting::ColumnMoves::default(),
-            #[cfg(windows)]
-            uninstall: None,
-            #[cfg(windows)]
-            uninstall_closing: None,
+            #[cfg(test)]
             direct_launch: crate::platform::takeover::icon_skips_handler(cx),
             search,
             reset_keys: RefCell::default(),
@@ -1544,10 +1534,6 @@ impl Render for SettingsPanel {
             (Some(self.render_top_bar(search_box, window, cx)), None)
         };
         let strip_room = Self::strip_room(cx);
-        #[cfg(windows)]
-        let uninstall_dialog = self.render_uninstall_dialog(cx);
-        #[cfg(not(windows))]
-        let uninstall_dialog: Option<AnyElement> = None;
         let reset_dialog = self.reset_dialog(cx);
         let compact = window.viewport_size().width < nav_compact_below();
         // The window grew past the icons: the names are in the list again.
@@ -1643,7 +1629,6 @@ impl Render for SettingsPanel {
                         self.scroll.clone(),
                         Rc::clone(&self.scrollbar_drag),
                     ))
-                    .children(uninstall_dialog)
                     .children(reset_dialog),
             )
     }

@@ -164,8 +164,7 @@ impl Lanes {
 /// `/run`, whatever they are mounted from; on Windows nothing is held back. The exception is a
 /// btrfs file system, whose subvolumes each have a device number of their own: the subvolumes of
 /// the root's file system that are mounted below the root are entered (once each, never
-/// snapshots or the top level), see `mounts::Mounts::walk_plan`. Linux's tree watcher
-/// keeps to the same folders (`tree_watch.rs`).
+/// snapshots or the top level), see `mounts::Mounts::walk_plan`.
 pub(crate) struct Boundary {
     /// Each root with what is on it; roots that can't be read are left out.
     #[cfg(unix)]

@@ -921,6 +921,7 @@ pub(crate) fn switch(
 
 /// [`switch`] that is greyed and does nothing while `usable` is false (not a Tab stop, read as
 /// unavailable). `on` is still what was chosen: the choice is kept for when it can be used again.
+#[cfg(test)]
 pub(crate) fn switch_usable(
     id: &'static str,
     on: bool,

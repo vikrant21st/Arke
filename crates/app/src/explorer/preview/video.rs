@@ -206,15 +206,11 @@ fn clock(seconds: f64) -> String {
     arke_core::media_info::format_duration((seconds.max(0.) * 1000.) as u64)
 }
 
-/// A new ring of textures from a host's handles; its first frame is texture 0. On Linux the one
-/// handle is the ring's shared memory, mapped here.
+/// A new ring of textures from a host's handles; its first frame is texture 0.
 fn ring(handles: Vec<u64>, width: u32, height: u32) -> crate::platform::SharedTexture {
     let id = NEXT_RING.fetch_add(1, Ordering::Relaxed);
     let handles: Arc<[u64]> = Arc::from(handles);
     let current = Arc::new(AtomicUsize::new(0));
-    #[cfg(target_os = "linux")]
-    return crate::platform::SharedTexture::new(id, handles, current, width, height);
-    #[cfg(not(target_os = "linux"))]
     crate::platform::SharedTexture {
         id,
         handles,
@@ -226,33 +222,12 @@ fn ring(handles: Vec<u64>, width: u32, height: u32) -> crate::platform::SharedTe
 
 /// The frame `texture` holds, as GPUI draws it, over the whole stage.
 fn picture(texture: &crate::platform::SharedTexture) -> AnyElement {
-    #[cfg(windows)]
-    return gpui::surface(texture.clone())
+    gpui::surface(texture.clone())
         .absolute()
         .top_0()
         .left_0()
         .size_full()
-        .into_any_element();
-    #[cfg(target_os = "linux")]
-    if let Some(frames) = texture.frames() {
-        return gpui::surface(frames)
-            .absolute()
-            .top_0()
-            .left_0()
-            .size_full()
-            .into_any_element();
-    }
-    // Nothing to draw: the ring couldn't be mapped (Linux), or no system draws one (elsewhere).
-    #[cfg(not(windows))]
-    {
-        let _ = texture;
-        div()
-            .absolute()
-            .top_0()
-            .left_0()
-            .size_full()
-            .into_any_element()
-    }
+        .into_any_element()
 }
 
 impl PreviewPane {

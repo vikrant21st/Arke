@@ -47,12 +47,11 @@ pub(crate) use arke_platform::windows::{
     wheel_lines_per_notch, windows_front_to_back, windows_version,
 };
 pub(crate) use arke_platform::windows::{
-    app_id, bitlocker, cloud, devnotify, disk_seeks, dragimage, e_hook, eject, elevation,
-    external_pipe, fast_copy, fast_recycle, fileops, folder_visit, hotkey, http, icons, jumplist,
-    long_path, menu, menu_parts, net, open_together, open_with, openinfolder, optical, packaged,
-    pdf, picker, process, program_drop, quick_access, recycle, redirection_guard, registry,
-    shell_drop, shell_new, shell_notify, takeover, taskbar_progress, text, to_explorer, tray,
-    viewsite, virtual_desktop, virtual_drop,
+    app_id, bitlocker, cloud, devnotify, disk_seeks, dragimage, eject, elevation, external_pipe,
+    fast_copy, fast_recycle, fileops, folder_visit, hotkey, http, icons, jumplist, long_path, menu,
+    menu_parts, net, open_together, open_with, optical, packaged, pdf, picker, process,
+    program_drop, quick_access, recycle, redirection_guard, shell_new, shell_notify, takeover,
+    taskbar_progress, text, to_explorer, tray, viewsite, virtual_desktop, virtual_drop,
 };
 #[cfg(test)]
 pub(crate) use arke_platform::windows::{long_tempdir, set_file_times};
@@ -141,6 +140,7 @@ fn volume_label(root: &[u16]) -> Option<String> {
 
 /// The user's Start menu programs folder (`%APPDATA%\Microsoft\Windows\Start Menu\Programs`).
 /// Follows `%APPDATA%`, so tests with a temp profile stay in temp.
+#[cfg(test)]
 fn start_menu_programs(appdata: &std::path::Path) -> PathBuf {
     appdata
         .join("Microsoft")
@@ -150,6 +150,7 @@ fn start_menu_programs(appdata: &std::path::Path) -> PathBuf {
 }
 
 /// Path of Arke's shortcut in the Startup folder ("Start when I sign in to Windows").
+#[cfg(test)]
 pub(crate) fn autostart_shortcut(appdata: &std::path::Path) -> PathBuf {
     start_menu_programs(appdata)
         .join("Startup")
@@ -157,27 +158,32 @@ pub(crate) fn autostart_shortcut(appdata: &std::path::Path) -> PathBuf {
 }
 
 /// Path of Arke's Start menu shortcut.
+#[cfg(test)]
 pub(crate) fn start_menu_shortcut(appdata: &std::path::Path) -> PathBuf {
     start_menu_programs(appdata).join("Arke.lnk")
 }
 
+#[cfg(test)]
 fn appdata() -> Result<PathBuf, ShellError> {
     crate::paths::roaming_root().ok_or(ShellError::MissingEnv("APPDATA"))
 }
 
 /// Creates or removes the Startup folder shortcut. It points at this exe with `--background`
 /// (stay resident without a window). Just a file in the profile, no registry. Background thread.
+#[cfg(test)]
 fn set_autostart(on: bool) -> Result<(), ShellError> {
     set_shortcut(&autostart_shortcut(&appdata()?), on, "--background")
 }
 
 /// Creates or removes the Start menu shortcut to this exe. Rewritten on every start while on, so
 /// it follows a moved exe. Just a file in the profile, no registry. Background thread.
+#[cfg(test)]
 fn set_start_menu(on: bool) -> Result<(), ShellError> {
     set_shortcut(&start_menu_shortcut(&appdata()?), on, "")
 }
 
 /// Removes a shortcut file; one that isn't there is fine.
+#[cfg(test)]
 pub(crate) fn remove_shortcut(path: &std::path::Path) -> std::io::Result<()> {
     match std::fs::remove_file(path) {
         Ok(()) => Ok(()),
@@ -187,6 +193,7 @@ pub(crate) fn remove_shortcut(path: &std::path::Path) -> std::io::Result<()> {
 }
 
 /// Writes (on) or deletes (off) a shortcut at `path` to this exe with `args`.
+#[cfg(test)]
 fn set_shortcut(path: &std::path::Path, on: bool, args: &str) -> Result<(), ShellError> {
     use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance, IPersistFile};
     use windows::Win32::UI::Shell::{IShellLinkW, ShellLink};
@@ -244,6 +251,7 @@ fn taskbar_identity() -> (&'static str, &'static Path) {
 /// `platform/src/windows/app_id.rs`): the taskbar's pins, the shortcuts Windows made for pins, and
 /// Arke's Start menu shortcut. Follows `%APPDATA%`, so a test profile stays in its temp folder.
 /// Background thread.
+#[cfg(test)]
 fn update_pinned_shortcuts() -> Result<usize, ShellError> {
     let appdata = appdata()?;
     let [taskbar, implicit] = app_id::pin_folders(&appdata);
@@ -268,6 +276,7 @@ fn update_pinned_shortcuts() -> Result<usize, ShellError> {
 /// Whether a pinned shortcut's arguments `args` are only flags of one of Arke's own processes,
 /// which a pin of a window took along before #589: `--background` (it started Arke with no
 /// window), the flags of a copy started again or after an update, COM's start. Never a folder.
+#[cfg(test)]
 fn only_process_flags(args: &str) -> bool {
     let mut words = args
         .split_whitespace()
@@ -291,6 +300,7 @@ fn only_process_flags(args: &str) -> bool {
 }
 
 /// Arke's AppUserModelID ([`taskbar_identity`]), for the uninstaller's jump list step.
+#[cfg(test)]
 pub(crate) fn taskbar_app_id() -> &'static str {
     taskbar_identity().0
 }
@@ -2855,20 +2865,24 @@ impl Shell for WinShell {
         ))
     }
 
+    #[cfg(test)]
     fn set_autostart(&self, on: bool) -> Result<(), ShellError> {
         debug_assert!(!arke_core::fs::is_ui_thread());
         set_autostart(on)
     }
 
+    #[cfg(test)]
     fn set_start_menu(&self, on: bool) -> Result<(), ShellError> {
         debug_assert!(!arke_core::fs::is_ui_thread());
         set_start_menu(on)
     }
 
+    #[cfg(test)]
     fn taskbar_app_id(&self) -> Option<String> {
         Some(taskbar_identity().0.to_owned())
     }
 
+    #[cfg(test)]
     fn update_pinned_shortcuts(&self) -> Result<usize, ShellError> {
         debug_assert!(!arke_core::fs::is_ui_thread());
         update_pinned_shortcuts()

@@ -360,6 +360,7 @@ pub(crate) enum ShellError {
     )]
     NoAdminPrompt,
     /// A required environment variable (named) is not set.
+    #[cfg(test)]
     #[error("{0}")]
     MissingEnv(&'static str),
     /// Some items of a file operation failed while the rest completed. Each failure names its item
@@ -2062,24 +2063,28 @@ pub(crate) trait Shell: Send + Sync + 'static {
     }
     /// Start at Windows sign-in by adding or removing a shortcut in the user's Startup folder, no registry.
     /// Background thread.
+    #[cfg(test)]
     fn set_autostart(&self, on: bool) -> Result<(), ShellError> {
         let _ = on;
         Ok(())
     }
     /// Adds or removes Arke's Start menu shortcut (a file in the user's Start menu folder, no
     /// registry). Background thread.
+    #[cfg(test)]
     fn set_start_menu(&self, on: bool) -> Result<(), ShellError> {
         let _ = on;
         Ok(())
     }
     /// The ID Arke's windows go by on the taskbar (Windows: the AppUserModelID), `None` where
     /// there is none.
+    #[cfg(test)]
     fn taskbar_app_id(&self) -> Option<String> {
         None
     }
     /// Gives Arke's pinned shortcuts [`Self::taskbar_app_id`] (Windows: those made before Arke
     /// had it, #589), so they share the taskbar button of its windows; how many changed.
     /// Background thread.
+    #[cfg(test)]
     fn update_pinned_shortcuts(&self) -> Result<usize, ShellError> {
         Ok(0)
     }

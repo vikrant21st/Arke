@@ -336,36 +336,19 @@ fn sort_name(by: SortBy) -> Cow<'static, str> {
     }
 }
 
-/// The name of [`Takeover::Off`]: File Explorer, or whichever file manager the desktop has.
-pub(crate) const KEEP_TITLE: &str = if cfg!(windows) {
-    "onboarding.takeover_off"
-} else {
-    "onboarding.takeover_off_linux"
-};
+/// The name of [`Takeover::Off`]: File Explorer.
+pub(crate) const KEEP_TITLE: &str = "onboarding.takeover_off";
 
-/// The folders the first run brings into the favorites, and where from: File Explorer's Quick
-/// access, or on Linux the file manager's bookmarks (GTK's, which GNOME Files, Caja, Nemo and
-/// Thunar share): `(title, description, reading, failed, summary, summary line)`.
+/// The folders the first run brings into the favorites from File Explorer's Quick access.
 const fn pins_keys() -> [&'static str; 6] {
-    if cfg!(windows) {
-        [
-            "onboarding.pins_title",
-            "onboarding.pins_desc",
-            "onboarding.pins_reading",
-            "onboarding.pins_failed",
-            "welcome.sum_pins",
-            "welcome.pins_sub",
-        ]
-    } else {
-        [
-            "onboarding.pins_title_linux",
-            "onboarding.pins_desc_linux",
-            "onboarding.pins_reading_linux",
-            "onboarding.pins_failed_linux",
-            "welcome.sum_pins_linux",
-            "welcome.pins_sub_linux",
-        ]
-    }
+    [
+        "onboarding.pins_title",
+        "onboarding.pins_desc",
+        "onboarding.pins_reading",
+        "onboarding.pins_failed",
+        "welcome.sum_pins",
+        "welcome.pins_sub",
+    ]
 }
 
 /// The pins section's title ([`pins_keys`]).

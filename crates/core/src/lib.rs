@@ -153,8 +153,6 @@ pub mod thumbs;
 pub mod time;
 pub mod timeline;
 pub mod tree;
-#[cfg(target_os = "linux")]
-mod tree_watch;
 pub mod typeahead;
 pub mod url_shortcut;
 pub mod verify;

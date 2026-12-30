@@ -600,11 +600,6 @@ impl SettingsPanel {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        // Not from under the "Remove Arke" dialog.
-        #[cfg(windows)]
-        if self.uninstall.is_some() {
-            return;
-        }
         // Nor from under the reset's confirmation.
         if self.reset_ask.is_some() {
             return;

@@ -25,7 +25,7 @@ arke-notes.workspace = true
 arke-platform.workspace = true
 arke-remote.workspace = true
 arke-ui.workspace = true
-# The video host's protocol and loop; on Linux its frames' shared memory (#37)
+# The video host's protocol and loop (#37)
 arke-video.workspace = true
 gpui.workspace = true
 gpui_platform.workspace = true
@@ -49,14 +49,7 @@ foldhash = "0.2"
 # The program out of a Linux release tarball (`update.rs`); arke-core has it already
 tar.workspace = true
 
-# GPUI's Linux platform: without a window system it runs headless and opens no window.
-[target.'cfg(target_os = "linux")'.dependencies]
-gpui_platform = { workspace = true, features = ["wayland", "x11"] }
-# The whole-computer search service (`arke --indexd`), as on Windows.
-arke-indexd.workspace = true
-
-# Arke is Windows-only for now; on other targets build.rs stops with a clear message instead of
-# these failing to build (#57).
+# Arke is Windows-only; these provide its Windows platform integrations.
 [target.'cfg(windows)'.dependencies]
 arke-indexd.workspace = true
 gpui_windows.workspace = true
